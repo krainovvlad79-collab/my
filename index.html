@@ -44,7 +44,7 @@
 </style>
 </head>
 <body>
-<div id="hud"><h1>Моя площадка</h1><p>Персонаж — <b>Я</b> (ты)</p><p id="online" style="margin-top:6px;font-size:14px;opacity:.9">Одиночная игра</p><p id="hp" style="margin-top:6px;font-size:16px;color:#7CFC90">HP: 100</p></div>
+<div id="hud"><h1>Сендстоун</h1><p>Персонаж — <b>Я</b> (ты)</p><p id="online" style="margin-top:6px;font-size:14px;opacity:.9">Одиночная игра</p><p id="hp" style="margin-top:6px;font-size:16px;color:#7CFC90">HP: 100</p></div>
 <div id="killfeed"></div>
 <div id="crosshair"><div class="dot"></div></div>
 <div id="lock">Кликни по игре — мышь захватится (как в Fortnite). Esc — меню</div>
@@ -68,55 +68,71 @@
     canvas.width=W*DPR; canvas.height=H*DPR; canvas.style.width=W+'px'; canvas.style.height=H+'px'; }
   window.addEventListener('resize',resize); resize();
 
-  // --- Платформы (они же — твёрдые тела для физики) ---
+  // --- Карта в стиле «Сендстоун» (Standoff) ---
   var MAP_SIZE = 60; // половина размера карты
   var PLATFORMS=[
-    {cx:0, cz:0,   sx:MAP_SIZE*2, sz:MAP_SIZE*2, top:0,   bottom:-0.6, c:'#4a7c59', ground:true},
-    {cx:6, cz:6,   sx:5,  sz:4,  top:1.5, bottom:0,    c:'#6b5b95'},
-    {cx:-7,cz:4,   sx:6,  sz:4,  top:1.0, bottom:0,    c:'#e07a3f'},
-    {cx:0, cz:-9,  sx:6,  sz:4,  top:1.0, bottom:0,    c:'#3f8fe0'},
-    {cx:-6,cz:-2.5,sx:3,  sz:2,  top:1.2, bottom:0,    c:'#c0a062'}, // ступенька
-    {cx:-6,cz:-6,  sx:4,  sz:4,  top:2.5, bottom:0,    c:'#9b59b6'},
-    {cx:18,cz:10,  sx:7,  sz:5,  top:1.8, bottom:0,    c:'#d95f8a'},
-    {cx:22,cz:-8,  sx:6,  sz:6,  top:2.2, bottom:0,    c:'#45b7aa'},
-    {cx:-18,cz:14, sx:8,  sz:4,  top:1.2, bottom:0,    c:'#f0a33a'},
-    {cx:-22,cz:-12,sx:6, sz:6,  top:2.8, bottom:0,    c:'#7d6ad9'},
-    {cx:10,cz:-22, sx:5,  sz:5,  top:1.5, bottom:0,    c:'#5fb3e8'},
-    {cx:-12,cz:-22,sx:10, sz:4,  top:1.0, bottom:0,    c:'#e06b6b'},
-    {cx:26,cz:22,  sx:6,  sz:6,  top:3.0, bottom:0,    c:'#8bc34a'},
-    {cx:-28,cz:20, sx:5,  sz:8,  top:1.6, bottom:0,    c:'#c48f5a'},
-    {cx:0, cz:24,  sx:12, sz:4,  top:1.2, bottom:0,    c:'#4aa3df'},
-    {cx:35,cz:0,   sx:8,  sz:8,  top:2.0, bottom:0,    c:'#6aa84f'},
-    {cx:-35,cz:10, sx:8,  sz:8,  top:2.0, bottom:0,    c:'#6aa84f'},
-    {cx:0, cz:-35, sx:10, sz:6,  top:1.5, bottom:0,    c:'#8e7cc3'},
-    {cx:40,cz:35,  sx:10, sz:6,  top:2.5, bottom:0,    c:'#f6b26b'},
-    {cx:-40,cz:-30,sx:10, sz:6,  top:2.5, bottom:0,    c:'#76a5af'},
+    {cx:0, cz:0, sx:MAP_SIZE*2, sz:MAP_SIZE*2, top:0, bottom:-0.6, c:'#d9c39c', ground:true}
   ];
-  // "Стены" в виде домов по периметру (без просветов)
-  (function addCityWalls(){
-    function block(x,z,w,d,h,c){
-      PLATFORMS.push({cx:x,cz:z,sx:w,sz:d,top:h,bottom:0,c:c,wall:true});
+  (function buildSandstone(){
+    function b(x,z,w,d,h,c,wall){
+      PLATFORMS.push({cx:x,cz:z,sx:w,sz:d,top:h,bottom:0,c:c,wall:!!wall});
     }
-    // Крупные кварталы (меньше швов = меньше багов отрисовки)
-    // Север
-    block(-40, -MAP_SIZE+4, 40, 8, 10, '#8f969c');
-    block(  0, -MAP_SIZE+4, 40, 8, 13, '#7f8a93');
-    block( 40, -MAP_SIZE+4, 40, 8, 9,  '#9aa3a8');
-    // Юг
-    block(-40,  MAP_SIZE-4, 40, 8, 11, '#7f8a93');
-    block(  0,  MAP_SIZE-4, 40, 8, 8,  '#a0a7ad');
-    block( 40,  MAP_SIZE-4, 40, 8, 12, '#8b949b');
-    // Запад (без углов)
-    block(-MAP_SIZE+4, -28, 8, 56, 12, '#8a939a');
-    block(-MAP_SIZE+4,  28, 8, 56, 9,  '#98a1a8');
-    // Восток (без углов)
-    block( MAP_SIZE-4, -28, 8, 56, 10, '#90989f');
-    block( MAP_SIZE-4,  28, 8, 56, 13, '#828c94');
+    var S1='#d2b88a', S2='#c7a878', S3='#dec8a0', S4='#b89768'; // песчаник
+    var CR='#9a6b3f', CR2='#b07e4e'; // ящики
+
+    // Периметр: высокие песчаниковые здания (сплошная граница карты)
+    b(-40, -MAP_SIZE+4, 40, 8, 11, S2, true);
+    b(  0, -MAP_SIZE+4, 40, 8, 14, S1, true);
+    b( 40, -MAP_SIZE+4, 40, 8, 10, S3, true);
+    b(-40,  MAP_SIZE-4, 40, 8, 10, S1, true);
+    b(  0,  MAP_SIZE-4, 40, 8, 13, S2, true);
+    b( 40,  MAP_SIZE-4, 40, 8, 11, S3, true);
+    b(-MAP_SIZE+4, -28, 8, 56, 12, S3, true);
+    b(-MAP_SIZE+4,  28, 8, 56, 10, S1, true);
+    b( MAP_SIZE-4, -28, 8, 56, 10, S2, true);
+    b( MAP_SIZE-4,  28, 8, 56, 12, S1, true);
+
+    // Угловые здания (дворы/точки)
+    b(-28,-26, 16, 12, 8, S1);
+    b( 28,-26, 16, 12, 8, S2);
+    b(-28, 26, 16, 12, 8, S2);
+    b( 28, 26, 16, 12, 8, S1);
+    // Боковые постройки
+    b(-36, -4, 10, 14, 6, S3);
+    b( 36,  4, 10, 14, 6, S3);
+    b(-10, -38, 14, 8, 7, S2);
+    b( 10,  38, 14, 8, 7, S1);
+    b(-12,  36, 12, 6, 5, S3);
+    b( 12, -36, 12, 6, 5, S4);
+
+    // Длинные стены с проходами (как улочки Сендстоуна)
+    b(-16, -7, 4, 10, 4, S4);
+    b(-16,  7, 4, 10, 4, S4);
+    b( 16, -7, 4, 10, 4, S4);
+    b( 16,  7, 4, 10, 4, S4);
+    b(-7, -16, 10, 4, 4, S2);
+    b( 7,  16, 10, 4, 4, S2);
+    b(-7,  16, 10, 4, 4, S3);
+    b( 7, -16, 10, 4, 4, S3);
+
+    // Центральная возвышенность с лестницами
+    b(0, 0, 10, 10, 2, S1);
+    b(0, -6, 4, 2, 1, S3);
+    b(0,  6, 4, 2, 1, S3);
+
+    // Деревянные ящики и укрытия
+    b(-8,-10, 2.5,2.5,1.6, CR);  b( 8,-10, 2.5,2.5,1.6, CR2);
+    b(-8, 10, 2.5,2.5,1.6, CR2); b( 8, 10, 2.5,2.5,1.6, CR);
+    b(-24, -8, 3,3,2, CR);       b( 24,  8, 3,3,2, CR2);
+    b(-24,  8, 3,3,2, CR2);      b( 24, -8, 3,3,2, CR);
+    b(0, -26, 4,2,1.4, CR);      b(0,  26, 4,2,1.4, CR2);
+    b(-40,-16, 3,3,2, CR);       b( 40, 16, 3,3,2, CR);
+    b(-40, 16, 3,3,2, CR2);      b( 40,-16, 3,3,2, CR2);
   })();
   var HALF=0.35; // полширины персонажа
 
   // --- Персонаж ---
-  var player={x:0,z:0,y:0,vx:0,vz:0,vy:0,grounded:true,face:0,phase:0,
+  var player={x:0,z:-10,y:0,vx:0,vz:0,vy:0,grounded:true,face:0,phase:0,
               legL:0,legR:0,armL:0,armR:0, idle:0, squash:1, landPop:0};
 
   // --- Мультиплеер ---
@@ -134,6 +150,10 @@
       if(!r.ok) throw new Error('join failed');
       var d = await r.json();
       net.id = d.id; net.online = true;
+      if(typeof d.x === 'number' && typeof d.z === 'number'){
+        player.x = d.x; player.z = d.z; player.y = 0;
+        camTarget[0] = d.x; camTarget[2] = d.z; camTarget[1] = 2.25;
+      }
     }catch(e){ net.online=false; net.id=null; setTimeout(netJoin, 2000); }
   }
   function netSend(action){
@@ -326,11 +346,11 @@
     }
   }, 500);
   var mannequins = [
-    {x:8, z:8,  y:0, hp:100, alive:true, respawnAt:0},
-    {x:-10,z:12,y:0, hp:100, alive:true, respawnAt:0},
-    {x:18,z:-6, y:0, hp:100, alive:true, respawnAt:0},
-    {x:-18,z:-18,y:0, hp:100, alive:true, respawnAt:0},
-    {x:0, z:22, y:0, hp:100, alive:true, respawnAt:0}
+    {x:0,  z:-22, y:0, hp:100, alive:true, respawnAt:0},
+    {x:0,  z:22,  y:0, hp:100, alive:true, respawnAt:0},
+    {x:-22,z:0,   y:0, hp:100, alive:true, respawnAt:0},
+    {x:22, z:0,   y:0, hp:100, alive:true, respawnAt:0},
+    {x:0,  z:0,   y:2, hp:100, alive:true, respawnAt:0}
   ];
 
   function applyLook(dx,dy){
@@ -444,7 +464,7 @@
     if(net.dead){
       if(performance.now() >= net.deadUntil){
         net.dead=false; net.hp=100; net.deathPos=null;
-        player.x=0; player.y=0; player.z=0; player.vx=player.vy=player.vz=0;
+        player.x=0; player.y=0; player.z=-10; player.vx=player.vy=player.vz=0;
       }
       // камера смотрит на тело
       var dp = net.deathPos || {x:player.x,y:player.y,z:player.z};
@@ -784,7 +804,7 @@
     // Земля — плоские плитки (только верхняя грань), без боковых стенок
     for(var gx=-MAP_SIZE;gx<MAP_SIZE;gx+=4){
       for(var gz=-MAP_SIZE;gz<MAP_SIZE;gz+=4){
-        groundTile(ground, gx+2, gz+2, 4, 4, ((gx+gz)%8===0)?'#4e825f':'#467857');
+        groundTile(ground, gx+2, gz+2, 4, 4, ((gx+gz)%8===0)?'#ddc69e':'#d5bc92');
       }
     }
     PLATFORMS.forEach(function(p){
@@ -898,7 +918,7 @@
     update(dt);
     if(net.id && now-net.lastSend>50){ net.lastSend=now; netSend(); }
     ctx.setTransform(DPR,0,0,DPR,0,0);
-    var g=ctx.createLinearGradient(0,0,0,H); g.addColorStop(0,'#6ec6f5'); g.addColorStop(1,'#cfeeff');
+    var g=ctx.createLinearGradient(0,0,0,H); g.addColorStop(0,'#7fc4e8'); g.addColorStop(1,'#f3dfb8');
     ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
     setupCam();
 

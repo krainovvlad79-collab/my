@@ -14,11 +14,11 @@ STALE = 10  # seconds
 
 def make_mannequins():
     return [
-        {'x':8, 'z':8,  'y':0, 'hp':100, 'alive':True, 'respawnAt':0},
-        {'x':-10,'z':12, 'y':0, 'hp':100, 'alive':True, 'respawnAt':0},
-        {'x':18, 'z':-6, 'y':0, 'hp':100, 'alive':True, 'respawnAt':0},
-        {'x':-18,'z':-18,'y':0, 'hp':100, 'alive':True, 'respawnAt':0},
-        {'x':0,  'z':22, 'y':0, 'hp':100, 'alive':True, 'respawnAt':0},
+        {'x':0,  'z':-22, 'y':0, 'hp':100, 'alive':True, 'respawnAt':0},
+        {'x':0,  'z':22,  'y':0, 'hp':100, 'alive':True, 'respawnAt':0},
+        {'x':-22,'z':0,   'y':0, 'hp':100, 'alive':True, 'respawnAt':0},
+        {'x':22, 'z':0,   'y':0, 'hp':100, 'alive':True, 'respawnAt':0},
+        {'x':0,  'z':0,   'y':2, 'hp':100, 'alive':True, 'respawnAt':0},
     ]
 
 mannequins = make_mannequins()
@@ -88,13 +88,16 @@ class Handler(SimpleHTTPRequestHandler):
         if path == '/join':
             name = str(data.get('name', 'Игрок'))[:20] or 'Игрок'
             pid = str(int(time.time() * 1000)) + str(os.getpid())[-3:]
+            spawns = [(0, -10), (0, 10), (-10, 0), (10, 0), (-10, -10), (10, 10)]
             with lock:
+                n = len(players)
+                sx, sz = spawns[n % len(spawns)]
                 players[pid] = {
-                    'x': 0, 'y': 0, 'z': 0, 'face': 0, 'pitch': 0,
+                    'x': sx, 'y': 0, 'z': sz, 'face': 0, 'pitch': 0,
                     'name': name, 't': time.time(), 'moving': False,
                     'hp': 100, 'dead': False, 'score': 0
                 }
-            self._send_json({'id': pid})
+            self._send_json({'id': pid, 'x': sx, 'z': sz})
             return
 
         if path == '/update':
