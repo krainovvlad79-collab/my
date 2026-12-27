@@ -31,6 +31,9 @@
   #menuCard button{display:block;width:100%;margin:10px 0;padding:12px 14px;font-size:16px;border:0;border-radius:10px;cursor:pointer;background:#3b82f6;color:#fff}
   #menuCard button:hover{background:#2563eb}
   #menuCard p{margin-top:10px;font-size:13px;opacity:.8}
+  #hpBox{position:absolute;right:20px;bottom:20px;z-index:7;pointer-events:none;color:#fff;font-size:20px;font-weight:700;text-shadow:0 2px 4px rgba(0,0,0,.7);background:rgba(0,0,0,.45);padding:10px 16px;border-radius:10px;min-width:160px}
+  #hpBar{height:8px;background:rgba(255,255,255,.2);border-radius:4px;margin-top:6px;overflow:hidden}
+  #hpFill{height:100%;width:100%;background:#4ade80;transition:width .12s linear}
   #killfeed{position:absolute;top:16px;right:16px;width:280px;display:flex;flex-direction:column;gap:8px;z-index:8;pointer-events:none}
   .killmsg{background:rgba(0,0,0,.55);color:#fff;padding:8px 12px;border-radius:8px;font-size:14px;box-shadow:0 2px 8px rgba(0,0,0,.25);animation:killfade .25s ease-out}
   .killmsg b{color:#7dd3fc}
@@ -44,7 +47,8 @@
 </style>
 </head>
 <body>
-<div id="hud"><h1>Сендстоун</h1><p>Персонаж — <b>Я</b> (ты)</p><p id="online" style="margin-top:6px;font-size:14px;opacity:.9">Одиночная игра</p><p id="hp" style="margin-top:6px;font-size:16px;color:#7CFC90">HP: 100</p></div>
+<div id="hud"><h1>Сендстоун</h1><p>Персонаж — <b>Я</b> (ты)</p><p id="online" style="margin-top:6px;font-size:14px;opacity:.9">Одиночная игра</p></div>
+<div id="hpBox"><div id="hpText">HP: 100</div><div id="hpBar"><div id="hpFill"></div></div></div>
 <div id="killfeed"></div>
 <div id="crosshair"><div class="dot"></div></div>
 <div id="lock">Кликни по игре — мышь захватится (как в Fortnite). Esc — меню</div>
@@ -1128,8 +1132,13 @@
       if(net.id){ var n=Object.keys(net.others).length+1; onlineEl.textContent='Онлайн: '+n+' (ты: '+net.name+')'; }
       else { onlineEl.textContent='Одиночная игра (запусти server.py для мультиплеера)'; }
     }
-    var hpEl=document.getElementById('hp');
-    if(hpEl){ hpEl.textContent = net.dead ? 'Ты погиб. Респавн...' : ('HP: '+net.hp); hpEl.style.color = net.dead ? '#ff8080' : '#7CFC90'; }
+    var hpEl=document.getElementById('hpText');
+    if(hpEl){ hpEl.textContent = net.dead ? 'Ты погиб...' : ('HP: '+net.hp); }
+    var hpFill=document.getElementById('hpFill');
+    if(hpFill){
+      hpFill.style.width = Math.max(0, Math.min(100, net.hp)) + '%';
+      hpFill.style.background = net.dead ? '#ef4444' : (net.hp>30 ? '#4ade80' : '#f59e0b');
+    }
     // экран смерти
     if(net.dead){
       ctx.fillStyle='rgba(0,0,0,0.25)'; ctx.fillRect(0,0,W,H);
