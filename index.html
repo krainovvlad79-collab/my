@@ -344,11 +344,11 @@
     buildMap(mode);
     mannequins = (mode === '1v1')
       ? [{x:-14,z:0,y:0,hp:100,alive:true,respawnAt:0},{x:14,z:0,y:0,hp:100,alive:true,respawnAt:0}]
-      : [{x:30,z:32,y:0,hp:100,alive:true,respawnAt:0},   // A
-         {x:-30,z:-30,y:0,hp:100,alive:true,respawnAt:0}, // B
-         {x:0,z:8,y:0,hp:100,alive:true,respawnAt:0},     // Мид
-         {x:16,z:-4,y:0,hp:100,alive:true,respawnAt:0},   // Рампа
-         {x:24,z:-24,y:0,hp:100,alive:true,respawnAt:0}]; // CT
+      : [{x:30,z:28,y:0,hp:100,alive:true,respawnAt:0},   // A
+         {x:0,z:-38,y:0,hp:100,alive:true,respawnAt:0},   // B
+         {x:2,z:0,y:0,hp:100,alive:true,respawnAt:0},     // Мид
+         {x:-6,z:-20,y:0,hp:100,alive:true,respawnAt:0},  // Дворец
+         {x:22,z:10,y:0,hp:100,alive:true,respawnAt:0}];  // Рампа
     net.hp=100; net.dead=false; net.others={}; net.deathPos=null;
     player.x=0; player.z=(mode==='1v1'?-14:-10); player.y=0; player.vx=player.vy=player.vz=0;
     camTarget[0]=0; camTarget[2]=player.z;
