@@ -305,7 +305,7 @@
     if(!net.id){ netJoin(); return; }
     if(net.queue.length>16) net.queue.splice(0, net.queue.length-16);
     var payload = {
-      id:net.id, mode:net.mode, name:net.name, x:player.x, y:player.y, z:player.z, face:yaw, pitch:pitch,
+      id:net.id, mode:net.mode, name:net.name, x:player.x, y:player.y, z:player.z, face:yaw + Math.PI, pitch:pitch,
       moving: Math.hypot(player.vx,player.vz)>0.4, hp:net.hp, dead:net.dead,
       actions: net.queue.splice(0, 8)
     };
