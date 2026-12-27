@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Площадка — ты</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:100%;height:100%;overflow:hidden;background:#87CEEB;font-family:system-ui,sans-serif;touch-action:none}
+  canvas{position:absolute;inset:0;display:block;cursor:grab}
+  canvas:active{cursor:grabbing}
+  #hud{position:absolute;top:16px;left:16px;color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.7);pointer-events:none;user-select:none}
+  #hud h1{font-size:22px;margin-bottom:6px}
+  #hud p{font-size:16px;opacity:.95}
+  #hint{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:rgba(0,0,0,.45);color:#fff;padding:8px 16px;border-radius:999px;font-size:15px;pointer-events:none;user-select:none;white-space:nowrap}
+  #crosshair{position:absolute;left:50%;top:50%;width:22px;height:22px;transform:translate(-50%,-50%);pointer-events:none;z-index:5}
+  #crosshair::before,#crosshair::after{content:'';position:absolute;background:#fff;box-shadow:0 0 2px #000,0 0 4px rgba(0,0,0,.6)}
+  #crosshair::before{left:50%;top:0;width:2px;height:100%;transform:translateX(-50%)}
+  #crosshair::after{top:50%;left:0;height:2px;width:100%;transform:translateY(-50%)}
+  #crosshair .dot{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px 0 0 -2px;border-radius:50%;background:#fff;box-shadow:0 0 2px #000}
+  #joy,#jumpBtn{position:absolute;display:none;align-items:center;justify-content:center;user-select:none;-webkit-user-select:none;touch-action:none;z-index:6}
+  #joy{left:22px;bottom:64px;width:120px;height:120px;border-radius:50%;background:rgba(0,0,0,.3);border:2px solid rgba(255,255,255,.6)}
+  #joyKnob{width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.85)}
+  #jumpBtn{right:26px;bottom:76px;width:84px;height:84px;border-radius:50%;background:rgba(42,111,220,.75);border:2px solid rgba(255,255,255,.7);color:#fff;font-size:17px;font-weight:700}
+  #lock{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin-top:70px;color:#fff;font-size:15px;text-shadow:0 2px 6px rgba(0,0,0,.8);background:rgba(0,0,0,.35);padding:8px 14px;border-radius:10px;pointer-events:none;opacity:0;transition:opacity .2s;z-index:6}
+  body:not(.locked) #lock{opacity:1}
+  #menu{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.45);z-index:20}
+  #menu.show{display:flex}
+  #menuCard{background:#1f2937;color:#fff;padding:24px 28px;border-radius:14px;min-width:280px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.4);font-family:system-ui,sans-serif}
+  #menuCard h2{margin-bottom:14px;font-size:24px}
+  #menuCard button{display:block;width:100%;margin:10px 0;padding:12px 14px;font-size:16px;border:0;border-radius:10px;cursor:pointer;background:#3b82f6;color:#fff}
+  #menuCard button:hover{background:#2563eb}
+  #menuCard p{margin-top:10px;font-size:13px;opacity:.8}
+  #killfeed{position:absolute;top:16px;right:16px;width:280px;display:flex;flex-direction:column;gap:8px;z-index:8;pointer-events:none}
+  .killmsg{background:rgba(0,0,0,.55);color:#fff;padding:8px 12px;border-radius:8px;font-size:14px;box-shadow:0 2px 8px rgba(0,0,0,.25);animation:killfade .25s ease-out}
+  .killmsg b{color:#7dd3fc}
+  .killmsg .victim{color:#fca5a5}
+  @keyframes killfade{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
+  @media (pointer:coarse){
+    #joy,#jumpBtn{display:flex}
+    #hint{bottom:auto;top:70px}
+    #lock{display:none}
+  }
+</style>
+</head>
+<body>
+<div id="hud"><h1>Моя площадка</h1><p>Персонаж — <b>Я</b> (ты)</p><p id="online" style="margin-top:6px;font-size:14px;opacity:.9">Одиночная игра</p><p id="hp" style="margin-top:6px;font-size:16px;color:#7CFC90">HP: 100</p></div>
+<div id="killfeed"></div>
+<div id="crosshair"><div class="dot"></div></div>
+<div id="lock">Кликни по игре — мышь захватится (как в Fortnite). Esc — меню</div>
+<div id="hint">WASD — ходьба · Shift — бег · пробел — прыжок · мышь — прицел/камера · R — в центр · Esc — меню</div>
+<div id="menu">
+  <div id="menuCard">
+    <h2>Меню</h2>
+    <button id="mode1">Продолжить (1-е лицо)</button>
+    <p>Esc — закрыть меню</p>
+  </div>
+</div>
+<div id="joy"><div id="joyKnob"></div></div>
+<div id="jumpBtn">ПРЫЖОК</div>
+<script>
+(function(){
+  "use strict";
+  var canvas=document.createElement('canvas'); document.body.appendChild(canvas);
+  var ctx=canvas.getContext('2d');
+  var W=0,H=0,DPR=1;
+  function resize(){ DPR=Math.min(window.devicePixelRatio||1,2); W=window.innerWidth; H=window.innerHeight;
+    canvas.width=W*DPR; canvas.height=H*DPR; canvas.style.width=W+'px'; canvas.style.height=H+'px'; }
+  window.addEventListener('resize',resize); resize();
+
+  // --- Платформы (они же — твёрдые тела для физики) ---
+  var MAP_SIZE = 60; // половина размера карты
+  var PLATFORMS=[
+    {cx:0, cz:0,   sx:MAP_SIZE*2, sz:MAP_SIZE*2, top:0,   bottom:-0.6, c:'#4a7c59', ground:true},
+    {cx:6, cz:6,   sx:5,  sz:4,  top:1.5, bottom:0,    c:'#6b5b95'},
+    {cx:-7,cz:4,   sx:6,  sz:4,  top:1.0, bottom:0,    c:'#e07a3f'},
+    {cx:0, cz:-9,  sx:6,  sz:4,  top:1.0, bottom:0,    c:'#3f8fe0'},
+    {cx:-6,cz:-2.5,sx:3,  sz:2,  top:1.2, bottom:0,    c:'#c0a062'}, // ступенька
+    {cx:-6,cz:-6,  sx:4,  sz:4,  top:2.5, bottom:0,    c:'#9b59b6'},
+    {cx:18,cz:10,  sx:7,  sz:5,  top:1.8, bottom:0,    c:'#d95f8a'},
+    {cx:22,cz:-8,  sx:6,  sz:6,  top:2.2, bottom:0,    c:'#45b7aa'},
+    {cx:-18,cz:14, sx:8,  sz:4,  top:1.2, bottom:0,    c:'#f0a33a'},
+    {cx:-22,cz:-12,sx:6, sz:6,  top:2.8, bottom:0,    c:'#7d6ad9'},
+    {cx:10,cz:-22, sx:5,  sz:5,  top:1.5, bottom:0,    c:'#5fb3e8'},
+    {cx:-12,cz:-22,sx:10, sz:4,  top:1.0, bottom:0,    c:'#e06b6b'},
+    {cx:26,cz:22,  sx:6,  sz:6,  top:3.0, bottom:0,    c:'#8bc34a'},
+    {cx:-28,cz:20, sx:5,  sz:8,  top:1.6, bottom:0,    c:'#c48f5a'},
+    {cx:0, cz:24,  sx:12, sz:4,  top:1.2, bottom:0,    c:'#4aa3df'},
+    {cx:35,cz:0,   sx:8,  sz:8,  top:2.0, bottom:0,    c:'#6aa84f'},
+    {cx:-35,cz:10, sx:8,  sz:8,  top:2.0, bottom:0,    c:'#6aa84f'},
+    {cx:0, cz:-35, sx:10, sz:6,  top:1.5, bottom:0,    c:'#8e7cc3'},
+    {cx:40,cz:35,  sx:10, sz:6,  top:2.5, bottom:0,    c:'#f6b26b'},
+    {cx:-40,cz:-30,sx:10, sz:6,  top:2.5, bottom:0,    c:'#76a5af'},
+  ];
+  // "Стены" в виде домов по периметру (без просветов)
+  (function addCityWalls(){
+    function block(x,z,w,d,h,c){
+      PLATFORMS.push({cx:x,cz:z,sx:w,sz:d,top:h,bottom:0,c:c,wall:true});
+    }
+    // Крупные кварталы (меньше швов = меньше багов отрисовки)
+    // Север
+    block(-40, -MAP_SIZE+4, 40, 8, 10, '#8f969c');
+    block(  0, -MAP_SIZE+4, 40, 8, 13, '#7f8a93');
+    block( 40, -MAP_SIZE+4, 40, 8, 9,  '#9aa3a8');
+    // Юг
+    block(-40,  MAP_SIZE-4, 40, 8, 11, '#7f8a93');
+    block(  0,  MAP_SIZE-4, 40, 8, 8,  '#a0a7ad');
+    block( 40,  MAP_SIZE-4, 40, 8, 12, '#8b949b');
+    // Запад (без углов)
+    block(-MAP_SIZE+4, -28, 8, 56, 12, '#8a939a');
+    block(-MAP_SIZE+4,  28, 8, 56, 9,  '#98a1a8');
+    // Восток (без углов)
+    block( MAP_SIZE-4, -28, 8, 56, 10, '#90989f');
+    block( MAP_SIZE-4,  28, 8, 56, 13, '#828c94');
+  })();
+  var HALF=0.35; // полширины персонажа
+
+  // --- Персонаж ---
+  var player={x:0,z:0,y:0,vx:0,vz:0,vy:0,grounded:true,face:0,phase:0,
+              legL:0,legR:0,armL:0,armR:0, idle:0, squash:1, landPop:0};
+
+  // --- Мультиплеер ---
+  var net = { id:null, name:'Игрок', others:{}, online:false, lastSend:0, since:0, hp:100, dead:false, deadUntil:0 };
+  try {
+    var savedName = localStorage.getItem('mp_name');
+    var nm = prompt('Твой ник для мультиплеера:', savedName || 'Игрок');
+    if(nm && nm.trim()) net.name = nm.trim().slice(0,20);
+    localStorage.setItem('mp_name', net.name);
+  } catch(e) {}
+
+  async function netJoin(){
+    try{
+      var r = await fetch('/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:net.name})});
+      if(!r.ok) throw new Error('join failed');
+      var d = await r.json();
+      net.id = d.id; net.online = true;
+    }catch(e){ net.online=false; net.id=null; setTimeout(netJoin, 2000); }
+  }
+  async function netSend(action){
+    if(!net.id){ netJoin(); return; }
+    try{
+      var payload = {
+        id:net.id, name:net.name, x:player.x, y:player.y, z:player.z, face:player.face, pitch:pitch,
+        moving: Math.hypot(player.vx,player.vz)>0.4, hp:net.hp, dead:net.dead, since:net.since
+      };
+      if(action) payload.action = action;
+      var r = await fetch('/update',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+      if(!r.ok) throw new Error('update failed');
+      var d = await r.json();
+      net.others = d.players || {};
+      net.since = d.lastEvent || net.since;
+      net.online = true;
+      if(d.events) handleNetEvents(d.events);
+    }catch(e){ net.online=false; net.id=null; }
+  }
+  function handleNetEvents(events){
+    for(var i=0;i<events.length;i++){
+      var ev=events[i];
+      if(ev.type==='shot'){
+        remoteShots.push({x:ev.x,y:ev.y,z:ev.z,vx:ev.vx,vy:ev.vy,vz:ev.vz,life:0.5});
+      } else if(ev.type==='hit' && ev.target===net.id){
+        net.hp = Math.max(0, net.hp - (ev.damage||0));
+        hitMarker = performance.now();
+        if(net.hp<=0 && !net.dead){
+          net.dead=true; net.deadUntil=performance.now()+3000;
+          addKillFeed(ev.killerName||'Игрок', net.name || 'Игрок');
+          netSend({type:'kill', killerName:ev.killerName||'Игрок', victimName:net.name||'Игрок'});
+        }
+      } else if(ev.type==='kill'){
+        addKillFeed(ev.killerName||'Игрок', ev.victimName||'Игрок');
+      }
+    }
+  }
+  window.addEventListener('beforeunload', function(){
+    if(!net.id) return;
+    try{ navigator.sendBeacon('/leave', JSON.stringify({id:net.id})); }catch(e){}
+  });
+  netJoin();
+
+  // --- Управление: клавиатура (любая раскладка) ---
+  var keys={};
+  function keyOn(e,down){
+    var c=e.code;
+    var k=(e.key||'').toLowerCase();
+    // WASD по физической клавише + по буквам (рус/англ)
+    if(c==='KeyW' || k==='w' || k==='ц' || c==='ArrowUp')    { keys.up=down;    e.preventDefault(); }
+    if(c==='KeyS' || k==='s' || k==='ы' || c==='ArrowDown')  { keys.down=down;  e.preventDefault(); }
+    if(c==='KeyA' || k==='a' || k==='ф' || c==='ArrowLeft')  { keys.left=down;  e.preventDefault(); }
+    if(c==='KeyD' || k==='d' || k==='в' || c==='ArrowRight') { keys.right=down; e.preventDefault(); }
+    if(c==='Space' || k===' ') { keys.space=down; e.preventDefault(); }
+    if(c==='ShiftLeft' || c==='ShiftRight') { keys.shift=down; }
+    if((c==='KeyR' || k==='r' || k==='к') && down){ player.x=0; player.z=0; player.y=0; player.vx=player.vz=player.vy=0; }
+    if(c==='Escape' && down){ toggleMenu(); }
+  }
+  window.addEventListener('keydown',function(e){ keyOn(e,true); });
+  window.addEventListener('keyup',function(e){ keyOn(e,false); });
+
+  // --- Меню ---
+  var menuEl = document.getElementById('menu');
+  function openMenu(){
+    menuEl.classList.add('show');
+    softLock=false; mouseDown=false;
+    document.body.classList.remove('locked');
+    canvas.style.cursor='default';
+    if(document.exitPointerLock) try{document.exitPointerLock();}catch(e){}
+  }
+  function closeMenu(){
+    menuEl.classList.remove('show');
+  }
+  function toggleMenu(){
+    if(menuEl.classList.contains('show')) closeMenu(); else openMenu();
+  }
+  document.getElementById('mode1').addEventListener('click', function(){ viewMode='first'; closeMenu(); });
+
+  function shoot(){
+    if(net.dead) return;
+    var now = performance.now();
+    if(now - lastShot < 120) return; // скорострельность
+    lastShot = now;
+    // отдача
+    recoil = Math.min(0.35, recoil + 0.04);
+    pitch -= 0.018; // подброс вверх
+    yaw += (Math.random()-0.5)*0.012;
+    // направление выстрела — туда, куда смотрит камера (в центр прицела)
+    var dir = {x:fwd[0], y:fwd[1], z:fwd[2]};
+    var start;
+    if(viewMode === 'first'){
+      start = {x:cam[0]+fwd[0]*0.8+right[0]*0.2+cup[0]*(-0.15), y:cam[1]+fwd[1]*0.8+right[1]*0.2+cup[1]*(-0.15), z:cam[2]+fwd[2]*0.8+right[2]*0.2+cup[2]*(-0.15)};
+    } else {
+      start = {x:player.x + (-Math.sin(yaw))*0.6, y:player.y+1.5, z:player.z + (-Math.cos(yaw))*0.6};
+      var aimPoint = {x:cam[0]+fwd[0]*60, y:cam[1]+fwd[1]*60, z:cam[2]+fwd[2]*60};
+      dir = {x:aimPoint.x-start.x, y:aimPoint.y-start.y, z:aimPoint.z-start.z};
+      var l=Math.hypot(dir.x,dir.y,dir.z)||1; dir.x/=l; dir.y/=l; dir.z/=l;
+    }
+    bullets.push({x:start.x,y:start.y,z:start.z,vx:dir.x*55,vy:dir.y*55,vz:dir.z*55,life:1.2,owner:'me'});
+    netSend({type:'shot', x:start.x,y:start.y,z:start.z,vx:dir.x*55,vy:dir.y*55,vz:dir.z*55});
+  }
+
+  // --- Управление: сенсорный джойстик и кнопка прыжка ---
+  var joyVec={x:0,y:0}, jumpHeld=false;
+  var joy=document.getElementById('joy'), knob=document.getElementById('joyKnob');
+  var joyId=null;
+  function joyMove(e){
+    var r=joy.getBoundingClientRect(), cx=r.left+r.width/2, cy=r.top+r.height/2;
+    var dx=e.clientX-cx, dy=e.clientY-cy, len=Math.hypot(dx,dy), max=38;
+    if(len>max){ dx=dx/len*max; dy=dy/len*max; }
+    knob.style.transform='translate('+dx+'px,'+dy+'px)';
+    joyVec.x=dx/max; joyVec.y=-dy/max; // joyVec.y>0 — вперёд
+  }
+  joy.addEventListener('pointerdown',function(e){ joyId=e.pointerId; joy.setPointerCapture(e.pointerId); joyMove(e); e.preventDefault(); });
+  joy.addEventListener('pointermove',function(e){ if(e.pointerId===joyId) joyMove(e); });
+  function joyEnd(e){ if(e.pointerId===joyId){ joyId=null; joyVec.x=joyVec.y=0; knob.style.transform=''; } }
+  joy.addEventListener('pointerup',joyEnd); joy.addEventListener('pointercancel',joyEnd);
+  var jumpBtn=document.getElementById('jumpBtn');
+  jumpBtn.addEventListener('pointerdown',function(e){ jumpHeld=true; e.preventDefault(); });
+  ['pointerup','pointercancel','pointerleave'].forEach(function(t){
+    jumpBtn.addEventListener(t,function(){ jumpHeld=false; });
+  });
+
+  // --- Камера: вращение мышью/пальцем, следует за персонажем (Fortnite-стиль) ---
+  var yaw=0.7, pitch=0.28, dist=5.2; // ближе, почти горизонтально за спиной
+  var SHOULDER=1.25; // камера через правое плечо -> персонаж слева, центр под прицелом
+  var camTarget=[0,2.2,0];
+  var SENS=0.0028;
+  var viewMode = 'first'; // только первое лицо
+  var bullets = [];
+  var remoteShots = [];
+  var lastShot = 0;
+  var hitMarker = 0;
+  var recoil = 0;
+  var hitTexts = [];
+  var killFeed = [];
+  function addKillFeed(killer, victim){
+    var feed = document.getElementById('killfeed');
+    if(!feed) return;
+    var el = document.createElement('div');
+    el.className = 'killmsg';
+    el.innerHTML = '<b>'+killer+'</b> убил <span class="victim">'+victim+'</span>';
+    feed.prepend(el);
+    killFeed.push({el:el, t:performance.now()});
+    while(feed.children.length>5) feed.removeChild(feed.lastChild);
+  }
+  setInterval(function(){
+    var now=performance.now();
+    for(var i=killFeed.length-1;i>=0;i--){
+      if(now-killFeed[i].t>4000){
+        if(killFeed[i].el.parentNode) killFeed[i].el.parentNode.removeChild(killFeed[i].el);
+        killFeed.splice(i,1);
+      }
+    }
+  }, 500);
+  var mannequins = [
+    {x:8, z:8,  y:0, hp:100, alive:true, respawnAt:0},
+    {x:-10,z:12,y:0, hp:100, alive:true, respawnAt:0},
+    {x:18,z:-6, y:0, hp:100, alive:true, respawnAt:0},
+    {x:-18,z:-18,y:0, hp:100, alive:true, respawnAt:0},
+    {x:0, z:22, y:0, hp:100, alive:true, respawnAt:0}
+  ];
+
+  function applyLook(dx,dy){
+    yaw   -= dx*SENS;
+    pitch += dy*SENS; // мышь вниз -> взгляд вниз
+    var LIM = Math.PI/2 - 0.05; // ограничение только вверх/вниз, чтобы не переворачивалось
+    if(pitch > LIM) pitch = LIM;
+    if(pitch < -LIM) pitch = -LIM;
+  }
+
+  // Мышь: pointer lock + мягкий захват (работает даже на file://) + режим зажатия
+  var mouseDown=false, lastMX=0, lastMY=0, softLock=false;
+  function isLocked(){ return document.pointerLockElement===canvas || document.pointerLockElement===document.body || softLock; }
+
+  function requestLock(){
+    var el=canvas;
+    var promise;
+    try {
+      promise = el.requestPointerLock({unadjustedMovement:true});
+    } catch(e) {
+      try { promise = el.requestPointerLock(); } catch(e2){}
+    }
+    if(promise && promise.catch) promise.catch(function(){ /* остаётся мягкий захват */ });
+  }
+
+  canvas.addEventListener('mousedown',function(e){
+    if(e.button!==0) return;
+    if(menuEl && menuEl.classList.contains('show')) return;
+    mouseDown=true; lastMX=e.clientX; lastMY=e.clientY;
+    softLock=true; // мягкий захват: камера крутится от движения мыши
+    document.body.classList.add('locked');
+    canvas.style.cursor='none';
+    requestLock();
+    shoot();
+  });
+  window.addEventListener('mouseup',function(){ mouseDown=false; });
+  window.addEventListener('mousemove',function(e){
+    var dx = e.movementX;
+    var dy = e.movementY;
+    if(document.pointerLockElement===canvas || document.pointerLockElement===document.body){
+      applyLook(dx||0, dy||0);
+      lastMX=e.clientX; lastMY=e.clientY;
+      return;
+    }
+    if(softLock || mouseDown){
+      // movementX/movementY работают и без pointer lock в современных браузерах
+      var useMove = (typeof dx === 'number');
+      var mx = useMove ? dx : (e.clientX-lastMX);
+      var my = useMove ? dy : (e.clientY-lastMY);
+      applyLook(mx, my);
+      lastMX=e.clientX; lastMY=e.clientY;
+    }
+  });
+  document.addEventListener('pointerlockchange',function(){
+    var locked = !!document.pointerLockElement;
+    document.body.classList.toggle('locked', locked || softLock);
+    canvas.style.cursor = (locked || softLock) ? 'none' : 'grab';
+  });
+  document.addEventListener('pointerlockerror',function(){
+    // pointer lock заблокирован (часто на file://) — остаётся мягкий захват
+    softLock=true; document.body.classList.add('locked'); canvas.style.cursor='none';
+  });
+  // клик по документу тоже включает мягкий захват
+  document.addEventListener('click',function(e){
+    if(e.target.closest && e.target.closest('#joy,#jumpBtn,#menu')) return;
+    if(menuEl && menuEl.classList.contains('show')) return;
+    softLock=true; document.body.classList.add('locked'); canvas.style.cursor='none';
+    requestLock();
+  });
+
+  // Тач: ведём пальцем по экрану (для телефонов)
+  var touchLookId=null, tlx=0, tly=0;
+  canvas.addEventListener('pointerdown',function(e){
+    if(e.pointerType!=='touch') return;
+    if(touchLookId!==null) return;
+    touchLookId=e.pointerId; tlx=e.clientX; tly=e.clientY;
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove',function(e){
+    if(e.pointerId!==touchLookId) return;
+    applyLook(e.clientX-tlx, e.clientY-tly);
+    tlx=e.clientX; tly=e.clientY;
+  });
+  function endTouch(e){ if(e.pointerId===touchLookId) touchLookId=null; }
+  canvas.addEventListener('pointerup',endTouch); canvas.addEventListener('pointercancel',endTouch);
+
+  canvas.addEventListener('wheel',function(e){ e.preventDefault();
+    dist=Math.max(3.2,Math.min(18, dist + e.deltaY*0.01)); },{passive:false});
+
+  // --- Физика ---
+  function overlaps(x,z,p){ return Math.abs(x-p.cx)<p.sx/2+HALF && Math.abs(z-p.cz)<p.sz/2+HALF; }
+  function groundHeightAt(x,z,maxTop){
+    var h=PLATFORMS[0].top;
+    for(var i=1;i<PLATFORMS.length;i++){ var p=PLATFORMS[i];
+      if(p.top<=maxTop+0.001 && p.top>h && overlaps(x,z,p)) h=p.top; }
+    return h;
+  }
+  function wouldCollide(x,z){
+    for(var i=1;i<PLATFORMS.length;i++){ var p=PLATFORMS[i];
+      if(p.wall) continue; // стены по краю обрабатываются границей карты
+      if(overlaps(x,z,p) && p.top>player.y+0.55 && p.bottom<player.y+1.7) return true; }
+    return false;
+  }
+  function angleLerp(a,b,t){
+    var d=b-a; while(d>Math.PI)d-=Math.PI*2; while(d<-Math.PI)d+=Math.PI*2;
+    return a+d*Math.min(1,t);
+  }
+  var WALK_SPEED=3.6, RUN_SPEED=7.5, GRAV=26, JUMP=12;
+  function update(dt){
+    var wasGrounded = player.grounded;
+    if(mouseDown && (!menuEl || !menuEl.classList.contains('show')) && (softLock || document.pointerLockElement)) shoot();
+    // Желаемое направление в системе камеры
+    var ix=((keys.right)?1:0)-((keys.left)?1:0)+joyVec.x;
+    var iz=((keys.up)?1:0)-((keys.down)?1:0)+joyVec.y;
+    var fwdX=-Math.sin(yaw), fwdZ=-Math.cos(yaw);       // от камеры вперёд
+    var rgtX=Math.cos(yaw),  rgtZ=-Math.sin(yaw);       // вправо
+    var mx=rgtX*ix+fwdX*iz, mz=rgtZ*ix+fwdZ*iz;
+    var ml=Math.hypot(mx,mz);
+    var tvx=0, tvz=0;
+    if(ml>0.01){ var s=Math.min(1,ml); var spd=(keys.shift?RUN_SPEED:WALK_SPEED); tvx=mx/ml*spd*s; tvz=mz/ml*spd*s; }
+    var k=Math.min(1,dt*10);
+    player.vx+=(tvx-player.vx)*k; player.vz+=(tvz-player.vz)*k;
+
+    // Прыжок
+    if((keys.space||jumpHeld) && player.grounded){ player.vy=JUMP; player.grounded=false; }
+
+    // Горизонтальное движение по осям отдельно — чтобы скользить вдоль стен
+    var prevY=player.y;
+    var nx=player.x+player.vx*dt;
+    if(!wouldCollide(nx,player.z)) player.x=nx; else player.vx=0;
+    var nz=player.z+player.vz*dt;
+    if(!wouldCollide(player.x,nz)) player.z=nz; else player.vz=0;
+    player.x=Math.max(-MAP_SIZE+1.0,Math.min(MAP_SIZE-1.0,player.x));
+    player.z=Math.max(-MAP_SIZE+1.0,Math.min(MAP_SIZE-1.0,player.z));
+
+    // Вертикаль: гравитация и приземление
+    if(!player.grounded){
+      player.vy-=GRAV*dt; if(player.vy<-28) player.vy=-28;
+      player.y+=player.vy*dt;
+      if(player.vy<=0){
+        var gh=groundHeightAt(player.x,player.z, prevY+0.05);
+        if(player.y<=gh){ player.y=gh; player.vy=0; player.grounded=true; }
+      }
+    } else {
+      // стоим на опоре: не падаем под карту
+      var gh2=groundHeightAt(player.x,player.z, player.y+0.6);
+      if(player.y>gh2+0.05){ player.grounded=false; player.vy=-0.1; }
+      else { player.y=gh2; player.vy=0; }
+    }
+
+    // Поворот мордой по движению, взмах ног/рук при ходьбе
+    var hs=Math.hypot(player.vx,player.vz);
+    if(hs>0.4) player.face=angleLerp(player.face, Math.atan2(player.vx,player.vz), dt*12);
+    var tLegL=0,tLegR=0,tArmL=0,tArmR=0;
+    player.idle += dt;
+    if(player.grounded && hs>0.4){
+      player.phase+=dt*hs*2.6;
+      var swing=Math.sin(player.phase);
+      tLegL=swing*0.85; tLegR=-swing*0.85;
+      tArmL=-swing*1.0; tArmR=swing*1.0;
+    } else if(!player.grounded){
+      tLegL=0.55; tLegR=-0.25; tArmL=-2.5; tArmR=-2.5; // поза в прыжке: руки вверх
+    } else {
+      // idle: лёгкое дыхание/покачивание
+      tArmL = Math.sin(player.idle*2.0)*0.08;
+      tArmR = -Math.sin(player.idle*2.0)*0.08;
+      tLegL = Math.sin(player.idle*1.6)*0.03;
+      tLegR = -Math.sin(player.idle*1.6)*0.03;
+    }
+    var kk=Math.min(1,dt*14);
+    player.legL+=(tLegL-player.legL)*kk; player.legR+=(tLegR-player.legR)*kk;
+    player.armL+=(tArmL-player.armL)*kk; player.armR+=(tArmR-player.armR)*kk;
+    // эффект приземления
+    if(!wasGrounded && player.grounded){ player.landPop = 1; }
+    player.landPop = Math.max(0, player.landPop - dt*5);
+    var targetSquash = 1 - player.landPop*0.18;
+    player.squash += (targetSquash - player.squash)*Math.min(1,dt*12);
+
+    // Камера плавно следует
+    var ct=Math.min(1,dt*8);
+    camTarget[0]+=(player.x-camTarget[0])*ct;
+    camTarget[1]+=(player.y+2.25-camTarget[1])*ct; // уровень головы/прицела
+    camTarget[2]+=(player.z-camTarget[2])*ct;
+
+    // отдача возвращается
+    var rec = Math.min(recoil, dt*0.8);
+    recoil -= rec;
+    pitch += rec * 0.35; // плавный возврат
+    var LIM = Math.PI/2 - 0.05;
+    if(pitch > LIM) pitch = LIM;
+    if(pitch < -LIM) pitch = -LIM;
+
+    // пули
+    function hitAABB(px,py,pz, box){
+      return px>=box.minX && px<=box.maxX && py>=box.minY && py<=box.maxY && pz>=box.minZ && pz<=box.maxZ;
+    }
+    for(var i=bullets.length-1;i>=0;i--){
+      var b=bullets[i];
+      var prev={x:b.x,y:b.y,z:b.z};
+      b.x+=b.vx*dt; b.y+=b.vy*dt; b.z+=b.vz*dt;
+      b.life-=dt;
+      var hit=false;
+      for(var mi=0;mi<mannequins.length && !hit;mi++){
+        var m=mannequins[mi]; if(!m.alive) continue;
+        // проверяем несколько точек на отрезке
+        for(var t=0;t<=1;t+=0.2){
+          var px=prev.x+(b.x-prev.x)*t, py=prev.y+(b.y-prev.y)*t, pz=prev.z+(b.z-prev.z)*t;
+          var relX=px-m.x, relY=py-m.y, relZ=pz-m.z;
+          var part=null, dmg=0;
+          // голова
+          if(hitAABB(relX,relY,relZ,{minX:-0.7,maxX:0.7,minY:1.8,maxY:3.1,minZ:-0.7,maxZ:0.7})){ part='Голова'; dmg=25; }
+          // тело
+          else if(hitAABB(relX,relY,relZ,{minX:-0.75,maxX:0.75,minY:1.0,maxY:1.8,minZ:-0.5,maxZ:0.5})){ part='Тело'; dmg=15; }
+          // ноги
+          else if(hitAABB(relX,relY,relZ,{minX:-0.7,maxX:0.7,minY:0.0,maxY:1.0,minZ:-0.5,maxZ:0.5})){ part='Ноги'; dmg=5; }
+          // руки
+          else if(hitAABB(relX,relY,relZ,{minX:-1.2,maxX:-0.5,minY:1.0,maxY:2.0,minZ:-0.5,maxZ:0.5}) ||
+                  hitAABB(relX,relY,relZ,{minX:0.5,maxX:1.2,minY:1.0,maxY:2.0,minZ:-0.5,maxZ:0.5})){ part='Рука'; dmg=5; }
+          if(part){
+            m.hp -= dmg; if(m.hp<0) m.hp=0;
+            hitMarker = performance.now();
+            hitTexts.push({x:m.x, y:m.y+3.0, z:m.z, text:'-'+dmg+' '+part, life:0.9});
+            if(m.hp<=0){ m.alive=false; m.respawnAt = performance.now() + 5000; hitTexts.push({x:m.x, y:m.y+3.4, z:m.z, text:'Манекен повержен', life:1.4}); addKillFeed(net.name || 'Игрок', 'Манекен'); }
+            hit=true; break;
+          }
+        }
+      }
+      // попадание по другим игрокам
+      if(!hit){
+        for(var pid in net.others){
+          var rp=net.others[pid]; if(!rp || rp.dead) continue;
+          var ox=rp._x==null?rp.x:rp._x, oy=rp._y==null?rp.y:rp._y, oz=rp._z==null?rp.z:rp._z;
+          for(var t2=0;t2<=1;t2+=0.25){
+            var px2=prev.x+(b.x-prev.x)*t2, py2=prev.y+(b.y-prev.y)*t2, pz2=prev.z+(b.z-prev.z)*t2;
+            var rx2=px2-ox, ry2=py2-oy, rz2=pz2-oz;
+            var part2=null, dmg2=0;
+            if(hitAABB(rx2,ry2,rz2,{minX:-0.7,maxX:0.7,minY:1.8,maxY:3.1,minZ:-0.7,maxZ:0.7})){ part2='Голова'; dmg2=25; }
+            else if(hitAABB(rx2,ry2,rz2,{minX:-0.75,maxX:0.75,minY:1.0,maxY:1.8,minZ:-0.5,maxZ:0.5})){ part2='Тело'; dmg2=15; }
+            else if(hitAABB(rx2,ry2,rz2,{minX:-0.7,maxX:0.7,minY:0.0,maxY:1.0,minZ:-0.5,maxZ:0.5})){ part2='Ноги'; dmg2=5; }
+            else if(hitAABB(rx2,ry2,rz2,{minX:-1.2,maxX:-0.5,minY:1.0,maxY:2.0,minZ:-0.5,maxZ:0.5}) ||
+                    hitAABB(rx2,ry2,rz2,{minX:0.5,maxX:1.2,minY:1.0,maxY:2.0,minZ:-0.5,maxZ:0.5})){ part2='Рука'; dmg2=5; }
+            if(part2){
+              hitMarker = performance.now();
+              hitTexts.push({x:ox, y:oy+3.0, z:oz, text:'-'+dmg2+' '+part2, life:0.9});
+              netSend({type:'hit', target:pid, damage:dmg2, killerName:net.name||'Игрок'});
+              hit=true; break;
+            }
+          }
+          if(hit) break;
+        }
+      }
+      if(hit || b.life<=0 || b.y<0 || Math.abs(b.x)>MAP_SIZE+5 || Math.abs(b.z)>MAP_SIZE+5) bullets.splice(i,1);
+    }
+    // тексты урона
+    for(var i=hitTexts.length-1;i>=0;i--){
+      hitTexts[i].life-=dt; hitTexts[i].y += dt*0.6;
+      if(hitTexts[i].life<=0) hitTexts.splice(i,1);
+    }
+    // чужие пули
+    for(var i=remoteShots.length-1;i>=0;i--){
+      var rb=remoteShots[i];
+      rb.x+=rb.vx*dt; rb.y+=rb.vy*dt; rb.z+=rb.vz*dt; rb.life-=dt;
+      if(rb.life<=0) remoteShots.splice(i,1);
+    }
+    // респавн игрока
+    if(net.dead && performance.now() >= net.deadUntil){
+      net.dead=false; net.hp=100;
+      player.x=0; player.y=0; player.z=0; player.vx=player.vy=player.vz=0;
+    }
+    // респавн манекенов
+    var nowMs = performance.now();
+    for(var mi=0;mi<mannequins.length;mi++){
+      var mm=mannequins[mi];
+      if(!mm.alive && nowMs >= mm.respawnAt){
+        mm.alive=true; mm.hp=100;
+        hitTexts.push({x:mm.x,y:mm.y+3.2,z:mm.z,text:'Манекен появился',life:1.0});
+      }
+    }
+  }
+
+  // --- Математика 3D ---
+  function hexRgb(c){ return [parseInt(c.slice(1,3),16),parseInt(c.slice(3,5),16),parseInt(c.slice(5,7),16)]; }
+  function shade(c,f){ var r=hexRgb(c); return 'rgb('+Math.round(Math.min(255,r[0]*f))+','+Math.round(Math.min(255,r[1]*f))+','+Math.round(Math.min(255,r[2]*f))+')'; }
+  var cam=[0,0,0], right=[1,0,0], cup=[0,1,0], fwd=[0,0,-1];
+  function setupCam(){
+    var cp=Math.cos(pitch), sp=Math.sin(pitch);
+    if(viewMode === 'first'){
+      // От первого лица: камера в голове
+      cam=[player.x, player.y + 2.35, player.z];
+      var lookDist = 10;
+      var tx = cam[0] - Math.sin(yaw)*cp*lookDist;
+      var ty = cam[1] - Math.sin(pitch)*lookDist;
+      var tz = cam[2] - Math.cos(yaw)*cp*lookDist;
+      fwd=[tx-cam[0],ty-cam[1],tz-cam[2]];
+      var l=Math.hypot(fwd[0],fwd[1],fwd[2]); fwd=[fwd[0]/l,fwd[1]/l,fwd[2]/l];
+      right=[-fwd[2],0,fwd[0]]; l=Math.hypot(right[0],right[1],right[2])||1; right=[right[0]/l,right[1]/l,right[2]/l];
+      cup=[right[1]*fwd[2]-right[2]*fwd[1], right[2]*fwd[0]-right[0]*fwd[2], right[0]*fwd[1]-right[1]*fwd[0]];
+      return;
+    }
+    // Третье лицо
+    var rgt=[Math.cos(yaw),0,-Math.sin(yaw)];
+    var aim=[camTarget[0]+rgt[0]*SHOULDER, camTarget[1], camTarget[2]+rgt[2]*SHOULDER];
+    cam=[ aim[0]+dist*cp*Math.sin(yaw), aim[1]+dist*sp, aim[2]+dist*cp*Math.cos(yaw) ];
+    fwd=[aim[0]-cam[0],aim[1]-cam[1],aim[2]-cam[2]];
+    var l=Math.hypot(fwd[0],fwd[1],fwd[2]); fwd=[fwd[0]/l,fwd[1]/l,fwd[2]/l];
+    right=[-fwd[2],0,fwd[0]]; l=Math.hypot(right[0],right[1],right[2])||1; right=[right[0]/l,right[1]/l,right[2]/l];
+    cup=[right[1]*fwd[2]-right[2]*fwd[1], right[2]*fwd[0]-right[0]*fwd[2], right[0]*fwd[1]-right[1]*fwd[0]];
+  }
+  function proj(p){
+    var dx=p[0]-cam[0], dy=p[1]-cam[1], dz=p[2]-cam[2];
+    var x=dx*right[0]+dy*right[1]+dz*right[2];
+    var y=dx*cup[0]+dy*cup[1]+dz*cup[2];
+    var z=dx*fwd[0]+dy*fwd[1]+dz*fwd[2];
+    if(z<0.1) return null;
+    var f=H*1.05;
+    return {x: W/2 + x*f/z, y: H/2 - y*f/z, z:z, s:f/z};
+  }
+
+  // Обрезка полигона по ближней плоскости камеры (иначе грань целиком
+  // пропадает, если хоть одна её вершина оказалась за камерой)
+  function clipNear(poly){
+    var EPS=0.3, out=[];
+    function d(p){ return (p[0]-cam[0])*fwd[0]+(p[1]-cam[1])*fwd[1]+(p[2]-cam[2])*fwd[2]; }
+    for(var i=0;i<poly.length;i++){
+      var cur=poly[i], prev=poly[(i+poly.length-1)%poly.length];
+      var dc=d(cur), dp=d(prev), curIn=dc>=EPS, prevIn=dp>=EPS;
+      if(curIn!==prevIn){
+        var t=(EPS-dp)/(dc-dp);
+        out.push([prev[0]+(cur[0]-prev[0])*t, prev[1]+(cur[1]-prev[1])*t, prev[2]+(cur[2]-prev[2])*t]);
+      }
+      if(curIn) out.push(cur);
+    }
+    return out;
+  }
+
+  // --- Коробки ---
+  var FACES=[[3,2,6,7],[1,0,4,5],[2,1,5,6],[0,3,7,4],[7,6,5,4],[0,1,2,3]];
+  function box(list,cx,cy,cz,sx,sy,sz,color,fn){
+    var hx=sx/2,hy=sy/2,hz=sz/2;
+    var v=[[cx-hx,cy-hy,cz-hz],[cx+hx,cy-hy,cz-hz],[cx+hx,cy-hy,cz+hz],[cx-hx,cy-hy,cz+hz],
+           [cx-hx,cy+hy,cz-hz],[cx+hx,cy+hy,cz-hz],[cx+hx,cy+hy,cz+hz],[cx-hx,cy+hy,cz+hz]];
+    if(fn) v=v.map(fn);
+    var faces=[];
+    for(var i=0;i<FACES.length;i++) faces.push({v:FACES[i].map(function(k){return v[k];}),c:color});
+    // глубина бокса = средняя глубина его вершин (для сортировки объектов целиком)
+    var depth=0;
+    for(var j=0;j<v.length;j++) depth += (v[j][0]-cam[0])*fwd[0]+(v[j][1]-cam[1])*fwd[1]+(v[j][2]-cam[2])*fwd[2];
+    list.push({faces:faces, depth:depth/8});
+  }
+  // Преобразование точки персонажа: взмах части тела (rotX вокруг pivot) -> поворот морды -> позиция
+  function charFn(pivot,rotX,actor){
+    return function(v){
+      var x=v[0]-pivot[0], y=v[1]-pivot[1], z=v[2]-pivot[2];
+      if(rotX){ var c=Math.cos(rotX),s=Math.sin(rotX);
+        var y2=y*c-z*s, z2=y*s+z*c; y=y2; z=z2; }
+      x+=pivot[0]; y+=pivot[1]; z+=pivot[2];
+      var c2=Math.cos(actor.face), s2=Math.sin(actor.face);
+      var x2=x*c2+z*s2, z2b=-x*s2+z*c2;
+      return [actor.x+x2, actor.y+y, actor.z+z2b];
+    };
+  }
+  function groundTile(list,cx,cz,sx,sz,color){
+    var hx=sx/2,hz=sz/2,y=0;
+    // порядок вершин даёт нормаль вверх (+Y), чтобы backface culling работал правильно
+    var v=[[cx-hx,y,cz-hz],[cx-hx,y,cz+hz],[cx+hx,y,cz+hz],[cx+hx,y,cz-hz]];
+    var depth=0;
+    for(var j=0;j<v.length;j++) depth += (v[j][0]-cam[0])*fwd[0]+(v[j][1]-cam[1])*fwd[1]+(v[j][2]-cam[2])*fwd[2];
+    list.push({faces:[{v:v,c:color}], depth:depth/4, flat:true});
+  }
+
+  function addAvatar(list, actor, bodyColor){
+    var speed=Math.hypot(actor.vx||0,actor.vz||0);
+    var moving = speed>0.4 || actor.moving;
+    var phase = actor.phase || 0;
+    var idle = actor.idle || 0;
+    var walkBob=(actor.grounded!==false && moving)?Math.abs(Math.sin(phase))*0.06:0;
+    var idleBob=(actor.grounded!==false ? Math.sin(idle*2.0)*0.01 : 0);
+    var bob=walkBob + idleBob;
+    var legL=actor.legL||0, legR=actor.legR||0, armL=actor.armL||0, armR=actor.armR||0;
+
+    // Стиль Roblox: блочный персонаж
+    var skin = '#f5c542';      // жёлтая кожа
+    var shirt = bodyColor || '#2a6fdc';
+    var pants = '#3a7d44';
+
+    // Ноги
+    box(list,-0.25,0.5,0, 0.45,1.0,0.45, pants, charFn([-0.25,1.0,0],legL,actor));
+    box(list, 0.25,0.5,0, 0.45,1.0,0.45, pants, charFn([ 0.25,1.0,0],legR,actor));
+    // Торс
+    box(list, 0,1.5+bob,0, 1.0,1.0,0.6, shirt, charFn([0,1.5+bob,0],0,actor));
+    // Руки
+    box(list,-0.75,1.5+bob,0, 0.45,1.0,0.45, skin, charFn([-0.75,2.0+bob,0],armL,actor));
+    box(list, 0.75,1.5+bob,0, 0.45,1.0,0.45, skin, charFn([ 0.75,2.0+bob,0],armR,actor));
+    // Голова
+    box(list, 0,2.4+bob,0, 0.8,0.8,0.8, skin, charFn([0,2.4+bob,0],0,actor));
+  }
+
+  function buildScene(t){
+    var ground=[];
+    var objects=[];
+    var avatar=[];
+    // Земля — плоские плитки (только верхняя грань), без боковых стенок
+    for(var gx=-MAP_SIZE;gx<MAP_SIZE;gx+=4){
+      for(var gz=-MAP_SIZE;gz<MAP_SIZE;gz+=4){
+        groundTile(ground, gx+2, gz+2, 4, 4, ((gx+gz)%8===0)?'#4e825f':'#467857');
+      }
+    }
+    PLATFORMS.forEach(function(p){
+      if(p.ground) return;
+      box(objects, p.cx,(p.top+p.bottom)/2,p.cz, p.sx,p.top-p.bottom,p.sz, p.c);
+    });
+    // Манекены
+    for(var mi=0;mi<mannequins.length;mi++){
+      var m=mannequins[mi];
+      if(m.alive){
+        var a={x:m.x,y:m.y,z:m.z,face:0,phase:0,idle:performance.now()*0.001,legL:0,legR:0,armL:0,armR:0,grounded:true,squash:1,moving:false,vx:0,vz:0};
+        addAvatar(objects, a, '#9aa0a6');
+      } else {
+        // поверженный манекен (лежит)
+        box(objects, m.x, 0.2, m.z, 0.8,0.4,1.8, '#666', null);
+      }
+    }
+    // другие игроки
+    for(var id in net.others){
+      var rp = net.others[id];
+      if(rp.dead) continue;
+      rp._x = rp._x==null ? rp.x : rp._x + (rp.x-rp._x)*0.25;
+      rp._y = rp._y==null ? rp.y : rp._y + (rp.y-rp._y)*0.25;
+      rp._z = rp._z==null ? rp.z : rp._z + (rp.z-rp._z)*0.25;
+      var faceDiff = (rp.face||0) - (rp._face||0);
+      while(faceDiff>Math.PI) faceDiff-=Math.PI*2;
+      while(faceDiff<-Math.PI) faceDiff+=Math.PI*2;
+      rp._face = (rp._face||0) + faceDiff*0.25;
+      rp._idle = (rp._idle||0) + 0.016;
+      rp._phase = (rp._phase||0) + (rp.moving?0.12:0);
+      var actor = {x:rp._x,y:rp._y,z:rp._z,face:rp._face,phase:rp._phase,idle:rp._idle,legL:rp.moving?Math.sin(rp._phase)*0.8:Math.sin(rp._idle*1.6)*0.03,legR:rp.moving?-Math.sin(rp._phase)*0.8:-Math.sin(rp._idle*1.6)*0.03,armL:rp.moving?-Math.sin(rp._phase)*0.9:Math.sin(rp._idle*2.0)*0.08,armR:rp.moving?Math.sin(rp._phase)*0.9:-Math.sin(rp._idle*2.0)*0.08,grounded:true,squash:1,moving:rp.moving,vx:0,vz:0};
+      addAvatar(avatar, actor, '#d9534f');
+    }
+    // оружие (M4A1-стиль, упрощённо)
+    function addWeaponThird(list){
+      var actor = player;
+      var bob=(actor.grounded && Math.hypot(actor.vx,actor.vz)>0.4)?Math.abs(Math.sin(actor.phase))*0.06:0;
+      var pivot=[0.75,2.0+bob,0.0];
+      var rot = actor.armR||0;
+      var C1='#2f2f2f', C2='#1f1f1f', C3='#555';
+      // ствол
+      box(list, 0.75, 1.45+bob, 0.95, 0.08,0.08,0.9, C2, charFn(pivot,rot,actor));
+      // верхняя часть/ствольная коробка
+      box(list, 0.75, 1.45+bob, 0.45, 0.14,0.14,0.7, C1, charFn(pivot,rot,actor));
+      // рукоять
+      box(list, 0.75, 1.25+bob, 0.22, 0.12,0.32,0.14, C2, charFn(pivot,rot,actor));
+      // магазин
+      box(list, 0.75, 1.12+bob, 0.48, 0.10,0.34,0.16, C3, charFn(pivot,rot,actor));
+      // приклад
+      box(list, 0.75, 1.45+bob, -0.05, 0.14,0.16,0.35, C2, charFn(pivot,rot,actor));
+      // прицельная ручка
+      box(list, 0.75, 1.58+bob, 0.42, 0.08,0.12,0.22, C2, charFn(pivot,rot,actor));
+    }
+    function addWeaponFirst(list){
+      function vf(x,y,z){
+        // x right, y up, z forward from camera
+        return [cam[0]+right[0]*x+cup[0]*y+fwd[0]*z, cam[1]+right[1]*x+cup[1]*y+fwd[1]*z, cam[2]+right[2]*x+cup[2]*y+fwd[2]*z];
+      }
+      function makeBox(cx,cy,cz,sx,sy,sz,color){
+        var hx=sx/2,hy=sy/2,hz=sz/2;
+        var corners=[[cx-hx,cy-hy,cz-hz],[cx+hx,cy-hy,cz-hz],[cx+hx,cy-hy,cz+hz],[cx-hx,cy-hy,cz+hz],
+                     [cx-hx,cy+hy,cz-hz],[cx+hx,cy+hy,cz-hz],[cx+hx,cy+hy,cz+hz],[cx-hx,cy+hy,cz+hz]];
+        var v=corners.map(function(p){ return vf(p[0],p[1],p[2]); });
+        var faces=[];
+        for(var i=0;i<FACES.length;i++) faces.push({v:FACES[i].map(function(k){return v[k];}),c:color});
+        var depth=0; for(var j=0;j<v.length;j++) depth += (v[j][0]-cam[0])*fwd[0]+(v[j][1]-cam[1])*fwd[1]+(v[j][2]-cam[2])*fwd[2];
+        list.push({faces:faces, depth:depth/8});
+      }
+      var x=0.32, y=-0.32, z=0.75;
+      var C1='#2f2f2f', C2='#1f1f1f', C3='#555';
+      // ствол
+      makeBox(x, y+0.02, z+0.55, 0.07,0.07,0.75, C2);
+      // корпус
+      makeBox(x, y+0.02, z+0.05, 0.14,0.14,0.65, C1);
+      // прицельная ручка
+      makeBox(x, y+0.14, z+0.0, 0.07,0.10,0.22, C2);
+      // мушка
+      makeBox(x, y+0.10, z+0.75, 0.03,0.10,0.03, C3);
+      // рукоять
+      makeBox(x, y-0.18, z-0.12, 0.12,0.30,0.14, C2);
+      // магазин
+      makeBox(x, y-0.30, z+0.15, 0.10,0.34,0.16, C3);
+      // приклад
+      makeBox(x, y+0.02, z-0.45, 0.14,0.18,0.35, C2);
+    }
+
+    // я
+    if(viewMode !== 'first') { addAvatar(avatar, player, '#2a6fdc'); addWeaponThird(avatar); }
+    else { addWeaponFirst(avatar); }
+    return {ground:ground, objects:objects, avatar:avatar};
+  }
+
+  var LIGHT=[0.45,0.8,0.5]; (function(){var l=Math.hypot(LIGHT[0],LIGHT[1],LIGHT[2]); LIGHT=[LIGHT[0]/l,LIGHT[1]/l,LIGHT[2]/l];})();
+
+  var lastT=performance.now();
+  function draw(now){
+    var dt=Math.min(0.033,(now-lastT)/1000||0.016); lastT=now;
+    update(dt);
+    if(net.id && now-net.lastSend>100){ net.lastSend=now; netSend(); }
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    var g=ctx.createLinearGradient(0,0,0,H); g.addColorStop(0,'#6ec6f5'); g.addColorStop(1,'#cfeeff');
+    ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+    setupCam();
+
+    var t=now;
+    var built=buildScene(t);
+
+    function faceToDraw(face){
+      var a=face.v[0],b=face.v[1],c=face.v[3];
+      var ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2];
+      var vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];
+      var nx=uy*vz-uz*vy, ny=uz*vx-ux*vz, nz=ux*vy-uy*vx;
+      var nl=Math.hypot(nx,ny,nz)||1; nx/=nl; ny/=nl; nz/=nl;
+      // Backface culling: не рисуем грани, развёрнутые от камеры (блоки цельные)
+      var toCamX=cam[0]-a[0], toCamY=cam[1]-a[1], toCamZ=cam[2]-a[2];
+      if(nx*toCamX + ny*toCamY + nz*toCamZ <= 0) return null;
+
+      var clipped=clipNear(face.v);
+      if(clipped.length<3) return null;
+      var pts=[], depth=0, ok=true;
+      for(var i=0;i<clipped.length;i++){
+        var q=proj(clipped[i]);
+        if(!q){ ok=false; break; }
+        pts.push(q); depth+=q.z;
+      }
+      if(!ok || pts.length<3) return null;
+      var light=0.62 + 0.45*Math.max(0, nx*LIGHT[0]+ny*LIGHT[1]+nz*LIGHT[2]);
+      return {pts:pts, depth:depth/pts.length, col:shade(face.c, light)};
+    }
+    function drawBoxFaces(boxObj){
+      var drawn=[];
+      for(var i=0;i<boxObj.faces.length;i++){ var d=faceToDraw(boxObj.faces[i]); if(d) drawn.push(d); }
+      drawn.sort(function(a,b){return b.depth-a.depth;});
+      for(var j=0;j<drawn.length;j++){
+        var d=drawn[j];
+        ctx.beginPath();
+        for(var k=0;k<d.pts.length;k++){ var p=d.pts[k]; k?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y); }
+        ctx.closePath(); ctx.fillStyle=d.col; ctx.fill();
+        ctx.strokeStyle='rgba(0,0,0,0.15)'; ctx.lineWidth=1; ctx.stroke();
+      }
+    }
+    function drawBoxes(list){
+      list.sort(function(a,b){return b.depth-a.depth;}); // дальние первыми
+      for(var i=0;i<list.length;i++) drawBoxFaces(list[i]);
+    }
+    // Сначала земля, потом объекты, потом персонаж (персонаж рисуется поверх платформ)
+    drawBoxes(built.ground);
+    drawBoxes(built.objects);
+    drawBoxes(built.avatar);
+
+    // Пули (трассеры)
+    function drawTracer(arr,color){
+      for(var bi=0;bi<arr.length;bi++){
+        var b=arr[bi];
+        var p1=proj([b.x,b.y,b.z]);
+        var p2=proj([b.x-b.vx*0.02,b.y-b.vy*0.02,b.z-b.vz*0.02]);
+        if(p1&&p2){
+          ctx.strokeStyle=color;
+          ctx.lineWidth=3;
+          ctx.beginPath(); ctx.moveTo(p1.x,p1.y); ctx.lineTo(p2.x,p2.y); ctx.stroke();
+        }
+      }
+    }
+    drawTracer(bullets,'rgba(255,240,120,0.95)');
+    drawTracer(remoteShots,'rgba(255,120,120,0.95)');
+
+    // Подписи над игроками
+    function drawTag(worldPos, text, color){
+      var hp=proj(worldPos);
+      if(!hp) return;
+      ctx.font='bold 16px system-ui,sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+      var tw=ctx.measureText(text).width+22;
+      ctx.fillStyle=color||'rgba(0,0,0,0.75)';
+      ctx.beginPath(); ctx.roundRect(hp.x-tw/2,hp.y-14,tw,28,14); ctx.fill();
+      ctx.fillStyle='#fff'; ctx.fillText(text, hp.x, hp.y+1);
+    }
+    // другие игроки
+    for(var id in net.others){
+      var rp=net.others[id];
+      if(rp.dead) continue;
+      var rx = rp._x==null?rp.x:rp._x;
+      var ry = rp._y==null?rp.y:rp._y;
+      var rz = rp._z==null?rp.z:rp._z;
+      var hpText = (rp.name||'Игрок') + ' [' + (rp.hp==null?100:rp.hp) + ']';
+      drawTag([rx,ry+3.3,rz], hpText, 'rgba(180,50,50,0.8)');
+    }
+    // я
+    if(viewMode !== 'first') drawTag([player.x,player.y+3.3,player.z], net.name || 'Я', 'rgba(0,0,0,0.8)');
+
+    // манекены HP
+    for(var mi=0;mi<mannequins.length;mi++){
+      var m=mannequins[mi];
+      var label = m.alive ? ('Манекен '+m.hp+'/100') : 'Манекен (0/100)';
+      drawTag([m.x, m.y+3.6, m.z], label, m.alive?'rgba(70,70,70,0.8)':'rgba(120,30,30,0.8)');
+    }
+    // тексты урона
+    for(var hi=0;hi<hitTexts.length;hi++){
+      var ht=hitTexts[hi];
+      var pht=proj([ht.x,ht.y,ht.z]);
+      if(pht){
+        ctx.font='bold 18px system-ui,sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+        ctx.fillStyle='rgba(255,70,70,0.95)';
+        ctx.fillText(ht.text, pht.x, pht.y);
+        ctx.strokeStyle='rgba(0,0,0,0.6)'; ctx.lineWidth=2; ctx.strokeText(ht.text, pht.x, pht.y);
+      }
+    }
+
+    // статус онлайна
+    var onlineEl=document.getElementById('online');
+    if(onlineEl){
+      if(net.id){ var n=Object.keys(net.others).length+1; onlineEl.textContent='Онлайн: '+n+' (ты: '+net.name+')'; }
+      else { onlineEl.textContent='Одиночная игра (запусти server.py для мультиплеера)'; }
+    }
+    var hpEl=document.getElementById('hp');
+    if(hpEl){ hpEl.textContent = net.dead ? 'Ты погиб. Респавн...' : ('HP: '+net.hp); hpEl.style.color = net.dead ? '#ff8080' : '#7CFC90'; }
+    // хитмаркер
+    if(performance.now()-hitMarker < 120){
+      ctx.strokeStyle='rgba(255,80,80,0.95)'; ctx.lineWidth=2;
+      var cxm=W/2, cym=H/2, s=10;
+      ctx.beginPath();
+      ctx.moveTo(cxm-s,cym-s); ctx.lineTo(cxm-3,cym-3);
+      ctx.moveTo(cxm+s,cym-s); ctx.lineTo(cxm+3,cym-3);
+      ctx.moveTo(cxm-s,cym+s); ctx.lineTo(cxm-3,cym+3);
+      ctx.moveTo(cxm+s,cym+s); ctx.lineTo(cxm+3,cym+3);
+      ctx.stroke();
+    }
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>

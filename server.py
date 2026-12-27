@@ -1,0 +1,140 @@
+import json
+import os
+import time
+import threading
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse
+
+PORT = int(os.environ.get("PORT", "8765"))
+players = {}
+events = []  # {id, type, ...}
+next_event_id = 1
+lock = threading.Lock()
+STALE = 10  # seconds
+
+
+def cleanup():
+    global events
+    now = time.time()
+    dead = [pid for pid, p in players.items() if now - p.get('t', 0) > STALE]
+    for pid in dead:
+        del players[pid]
+    # keep recent events only
+    if len(events) > 200:
+        events = events[-200:]
+
+
+class Handler(SimpleHTTPRequestHandler):
+    def _send_json(self, obj, code=200):
+        data = json.dumps(obj).encode('utf-8')
+        self.send_response(code)
+        self.send_header('Content-Type', 'application/json; charset=utf-8')
+        self.send_header('Content-Length', str(len(data)))
+        self.send_header('Access-Control-Allow-Origin', '*')
+        self.send_header('Cache-Control', 'no-store')
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _read_json(self):
+        length = int(self.headers.get('Content-Length', 0))
+        body = self.rfile.read(length) if length else b'{}'
+        try:
+            return json.loads(body.decode('utf-8'))
+        except Exception:
+            return {}
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.send_header('Access-Control-Allow-Origin', '*')
+        self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+        self.send_header('Access-Control-Allow-Headers', 'Content-Type')
+        self.end_headers()
+
+    def do_GET(self):
+        path = urlparse(self.path).path
+        if path == '/':
+            self.send_response(302)
+            self.send_header('Location', '/index.html')
+            self.end_headers()
+            return
+        if path == '/state':
+            with lock:
+                cleanup()
+                self._send_json({'players': players, 'now': time.time()})
+            return
+        return super().do_GET()
+
+    def do_POST(self):
+        global next_event_id
+        path = urlparse(self.path).path
+        data = self._read_json()
+
+        if path == '/join':
+            name = str(data.get('name', 'Игрок'))[:20] or 'Игрок'
+            pid = str(int(time.time() * 1000)) + str(os.getpid())[-3:]
+            with lock:
+                players[pid] = {
+                    'x': 0, 'y': 0, 'z': 0, 'face': 0, 'pitch': 0,
+                    'name': name, 't': time.time(), 'moving': False,
+                    'hp': 100, 'dead': False, 'score': 0
+                }
+            self._send_json({'id': pid})
+            return
+
+        if path == '/update':
+            pid = str(data.get('id', ''))
+            with lock:
+                if pid in players:
+                    p = players[pid]
+                    p['x'] = float(data.get('x', p['x']))
+                    p['y'] = float(data.get('y', p['y']))
+                    p['z'] = float(data.get('z', p['z']))
+                    p['face'] = float(data.get('face', p['face']))
+                    p['pitch'] = float(data.get('pitch', p.get('pitch', 0)))
+                    p['moving'] = bool(data.get('moving', False))
+                    p['name'] = str(data.get('name', p.get('name', 'Игрок')))[:20]
+                    p['hp'] = int(data.get('hp', p.get('hp', 100)))
+                    p['dead'] = bool(data.get('dead', p.get('dead', False)))
+                    p['t'] = time.time()
+
+                # accept action events from client
+                action = data.get('action')
+                if action and pid in players:
+                    ev = {'eid': next_event_id, 'from': pid, 'type': str(action.get('type', ''))}
+                    for k in ('x','y','z','vx','vy','vz','target','damage','killerName','victimName'):
+                        if k in action:
+                            ev[k] = action[k]
+                    next_event_id += 1
+                    events.append(ev)
+
+                since = int(data.get('since', 0))
+                cleanup()
+                others = {k: v for k, v in players.items() if k != pid}
+                new_events = [e for e in events if e['eid'] > since and e.get('from') != pid][-60:]
+                last_eid = events[-1]['eid'] if events else since
+            self._send_json({'players': others, 'events': new_events, 'lastEvent': last_eid})
+            return
+
+        if path == '/leave':
+            pid = str(data.get('id', ''))
+            with lock:
+                players.pop(pid, None)
+            self._send_json({'ok': True})
+            return
+
+        self._send_json({'error': 'not found'}, 404)
+
+    def log_message(self, format, *args):
+        try:
+            msg = args[0] if args else ''
+            if '/update' in str(msg) or '/state' in str(msg):
+                return
+        except Exception:
+            pass
+        super().log_message(format, *args)
+
+
+if __name__ == '__main__':
+    server = ThreadingHTTPServer(('0.0.0.0', PORT), Handler)
+    print(f'Server running on http://localhost:{PORT}')
+    server.serve_forever()
