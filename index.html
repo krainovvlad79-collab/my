@@ -162,6 +162,7 @@
       net.others = incoming;
       net.since = d.lastEvent || net.since;
       net.online = true;
+      if(d.mannequins) mannequins = d.mannequins;
       if(d.events) handleNetEvents(d.events);
     }catch(e){ net.online=false; net.id=null; }
   }
@@ -180,6 +181,8 @@
         }
       } else if(ev.type==='kill'){
         addKillFeed(ev.killerName||'Игрок', ev.victimName||'Игрок');
+      } else if(ev.type==='mannequinKill'){
+        addKillFeed(ev.killerName||'Игрок', 'Манекен');
       }
     }
   }
@@ -529,7 +532,8 @@
             m.hp -= dmg; if(m.hp<0) m.hp=0;
             hitMarker = performance.now();
             hitTexts.push({x:m.x, y:m.y+3.0, z:m.z, text:'-'+dmg+' '+part, life:0.9});
-            if(m.hp<=0){ m.alive=false; m.respawnAt = performance.now() + 5000; hitTexts.push({x:m.x, y:m.y+3.4, z:m.z, text:'Манекен повержен', life:1.4}); addKillFeed(net.name || 'Игрок', 'Манекен'); }
+            if(m.hp<=0){ m.alive=false; m.respawnAt = Date.now()/1000 + 5; hitTexts.push({x:m.x, y:m.y+3.4, z:m.z, text:'Манекен повержен', life:1.4}); addKillFeed(net.name || 'Игрок', 'Манекен'); }
+            netSend({type:'hitMannequin', index:mi, damage:dmg, killerName:net.name||'Игрок'});
             hit=true; break;
           }
         }
@@ -576,13 +580,15 @@
       net.dead=false; net.hp=100;
       player.x=0; player.y=0; player.z=0; player.vx=player.vy=player.vz=0;
     }
-    // респавн манекенов
-    var nowMs = performance.now();
-    for(var mi=0;mi<mannequins.length;mi++){
-      var mm=mannequins[mi];
-      if(!mm.alive && nowMs >= mm.respawnAt){
-        mm.alive=true; mm.hp=100;
-        hitTexts.push({x:mm.x,y:mm.y+3.2,z:mm.z,text:'Манекен появился',life:1.0});
+    // респавн манекенов (локально, если нет сервера)
+    if(!net.online){
+      var nowSec = Date.now()/1000;
+      for(var mi=0;mi<mannequins.length;mi++){
+        var mm=mannequins[mi];
+        if(!mm.alive && nowSec >= (mm.respawnAt||0)){
+          mm.alive=true; mm.hp=100;
+          hitTexts.push({x:mm.x,y:mm.y+3.2,z:mm.z,text:'Манекен появился',life:1.0});
+        }
       }
     }
   }

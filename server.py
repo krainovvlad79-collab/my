@@ -12,6 +12,17 @@ next_event_id = 1
 lock = threading.Lock()
 STALE = 10  # seconds
 
+def make_mannequins():
+    return [
+        {'x':8, 'z':8,  'y':0, 'hp':100, 'alive':True, 'respawnAt':0},
+        {'x':-10,'z':12, 'y':0, 'hp':100, 'alive':True, 'respawnAt':0},
+        {'x':18, 'z':-6, 'y':0, 'hp':100, 'alive':True, 'respawnAt':0},
+        {'x':-18,'z':-18,'y':0, 'hp':100, 'alive':True, 'respawnAt':0},
+        {'x':0,  'z':22, 'y':0, 'hp':100, 'alive':True, 'respawnAt':0},
+    ]
+
+mannequins = make_mannequins()
+
 
 def cleanup():
     global events
@@ -19,6 +30,11 @@ def cleanup():
     dead = [pid for pid, p in players.items() if now - p.get('t', 0) > STALE]
     for pid in dead:
         del players[pid]
+    # respawn mannequins
+    for m in mannequins:
+        if (not m['alive']) and now >= m.get('respawnAt', 0):
+            m['alive'] = True
+            m['hp'] = 100
     # keep recent events only
     if len(events) > 200:
         events = events[-200:]
@@ -100,19 +116,34 @@ class Handler(SimpleHTTPRequestHandler):
                 # accept action events from client
                 action = data.get('action')
                 if action and pid in players:
-                    ev = {'eid': next_event_id, 'from': pid, 'type': str(action.get('type', ''))}
-                    for k in ('x','y','z','vx','vy','vz','target','damage','killerName','victimName'):
-                        if k in action:
-                            ev[k] = action[k]
-                    next_event_id += 1
-                    events.append(ev)
+                    atype = str(action.get('type', ''))
+                    if atype == 'hitMannequin':
+                        idx = int(action.get('index', -1))
+                        dmg = int(action.get('damage', 0))
+                        if 0 <= idx < len(mannequins) and mannequins[idx]['alive']:
+                            mannequins[idx]['hp'] = max(0, mannequins[idx]['hp'] - dmg)
+                            if mannequins[idx]['hp'] <= 0:
+                                mannequins[idx]['alive'] = False
+                                mannequins[idx]['respawnAt'] = time.time() + 5
+                                ev = {'eid': next_event_id, 'from': pid, 'type': 'mannequinKill',
+                                      'killerName': str(action.get('killerName', 'Игрок'))[:20],
+                                      'victimName': 'Манекен'}
+                                next_event_id += 1
+                                events.append(ev)
+                    else:
+                        ev = {'eid': next_event_id, 'from': pid, 'type': atype}
+                        for k in ('x','y','z','vx','vy','vz','target','damage','killerName','victimName'):
+                            if k in action:
+                                ev[k] = action[k]
+                        next_event_id += 1
+                        events.append(ev)
 
                 since = int(data.get('since', 0))
                 cleanup()
                 others = {k: v for k, v in players.items() if k != pid}
                 new_events = [e for e in events if e['eid'] > since and e.get('from') != pid][-60:]
                 last_eid = events[-1]['eid'] if events else since
-            self._send_json({'players': others, 'events': new_events, 'lastEvent': last_eid})
+            self._send_json({'players': others, 'events': new_events, 'lastEvent': last_eid, 'mannequins': mannequins})
             return
 
         if path == '/leave':
@@ -126,12 +157,15 @@ class Handler(SimpleHTTPRequestHandler):
 
     def log_message(self, format, *args):
         try:
-            msg = args[0] if args else ''
-            if '/update' in str(msg) or '/state' in str(msg):
+            msg = str(args[0]) if args else ''
+            if '/update' in msg or '/state' in msg:
                 return
         except Exception:
             pass
-        super().log_message(format, *args)
+        try:
+            super().log_message(format, *args)
+        except Exception:
+            pass
 
 
 if __name__ == '__main__':
