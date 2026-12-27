@@ -18,10 +18,12 @@
   #crosshair::before{left:50%;top:0;width:2px;height:100%;transform:translateX(-50%)}
   #crosshair::after{top:50%;left:0;height:2px;width:100%;transform:translateY(-50%)}
   #crosshair .dot{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px 0 0 -2px;border-radius:50%;background:#fff;box-shadow:0 0 2px #000}
-  #joy,#jumpBtn{position:absolute;display:none;align-items:center;justify-content:center;user-select:none;-webkit-user-select:none;touch-action:none;z-index:6}
-  #joy{left:22px;bottom:64px;width:120px;height:120px;border-radius:50%;background:rgba(0,0,0,.3);border:2px solid rgba(255,255,255,.6)}
+  #joy,#jumpBtn,#fireBtn{position:absolute;display:none;align-items:center;justify-content:center;user-select:none;-webkit-user-select:none;touch-action:none;z-index:6}
+  #joy{left:22px;bottom:95px;width:120px;height:120px;border-radius:50%;background:rgba(0,0,0,.3);border:2px solid rgba(255,255,255,.6)}
   #joyKnob{width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.85)}
-  #jumpBtn{right:26px;bottom:76px;width:84px;height:84px;border-radius:50%;background:rgba(42,111,220,.75);border:2px solid rgba(255,255,255,.7);color:#fff;font-size:17px;font-weight:700}
+  #jumpBtn{right:26px;bottom:76px;width:78px;height:78px;border-radius:50%;background:rgba(42,111,220,.75);border:2px solid rgba(255,255,255,.7);color:#fff;font-size:15px;font-weight:700}
+  #fireBtn{right:26px;bottom:172px;width:78px;height:78px;border-radius:50%;background:rgba(210,50,50,.8);border:2px solid rgba(255,255,255,.7);color:#fff;font-size:15px;font-weight:700}
+  #menuBtn{position:absolute;top:16px;right:16px;display:none;padding:8px 14px;border:0;border-radius:8px;background:rgba(0,0,0,.45);color:#fff;font-size:16px;font-weight:700;z-index:9}
   #lock{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin-top:70px;color:#fff;font-size:15px;text-shadow:0 2px 6px rgba(0,0,0,.8);background:rgba(0,0,0,.35);padding:8px 14px;border-radius:10px;pointer-events:none;opacity:0;transition:opacity .2s;z-index:6}
   body:not(.locked) #lock{opacity:1}
   #menu{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.45);z-index:20}
@@ -40,8 +42,8 @@
   .killmsg .victim{color:#fca5a5}
   @keyframes killfade{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
   @media (pointer:coarse){
-    #joy,#jumpBtn{display:flex}
-    #joy{bottom:95px}
+    #joy,#jumpBtn,#fireBtn{display:flex}
+    #menuBtn{display:block}
     #hint{bottom:auto;top:70px}
     #lock{display:none}
   }
@@ -62,7 +64,9 @@
   </div>
 </div>
 <div id="joy"><div id="joyKnob"></div></div>
+<div id="fireBtn">ОГОНЬ</div>
 <div id="jumpBtn">ПРЫЖОК</div>
+<button id="menuBtn">Меню</button>
 <script>
 (function(){
   "use strict";
@@ -318,8 +322,8 @@
     netSend({type:'shot', x:start.x,y:start.y,z:start.z,vx:dir.x*55,vy:dir.y*55,vz:dir.z*55});
   }
 
-  // --- Управление: сенсорный джойстик и кнопка прыжка ---
-  var joyVec={x:0,y:0}, jumpHeld=false;
+  // --- Управление: сенсорный джойстик и кнопки ---
+  var joyVec={x:0,y:0}, jumpHeld=false, fireHeld=false, touchSprint=false;
   var joy=document.getElementById('joy'), knob=document.getElementById('joyKnob');
   var joyId=null;
   function joyMove(e){
@@ -328,16 +332,23 @@
     if(len>max){ dx=dx/len*max; dy=dy/len*max; }
     knob.style.transform='translate('+dx+'px,'+dy+'px)';
     joyVec.x=dx/max; joyVec.y=-dy/max; // joyVec.y>0 — вперёд
+    touchSprint = len > max*0.8;      // толкнуть джойстик до края — бег
   }
   joy.addEventListener('pointerdown',function(e){ joyId=e.pointerId; joy.setPointerCapture(e.pointerId); joyMove(e); e.preventDefault(); });
   joy.addEventListener('pointermove',function(e){ if(e.pointerId===joyId) joyMove(e); });
-  function joyEnd(e){ if(e.pointerId===joyId){ joyId=null; joyVec.x=joyVec.y=0; knob.style.transform=''; } }
+  function joyEnd(e){ if(e.pointerId===joyId){ joyId=null; joyVec.x=joyVec.y=0; touchSprint=false; knob.style.transform=''; } }
   joy.addEventListener('pointerup',joyEnd); joy.addEventListener('pointercancel',joyEnd);
   var jumpBtn=document.getElementById('jumpBtn');
   jumpBtn.addEventListener('pointerdown',function(e){ jumpHeld=true; e.preventDefault(); });
   ['pointerup','pointercancel','pointerleave'].forEach(function(t){
     jumpBtn.addEventListener(t,function(){ jumpHeld=false; });
   });
+  var fireBtn=document.getElementById('fireBtn');
+  fireBtn.addEventListener('pointerdown',function(e){ fireHeld=true; e.preventDefault(); });
+  ['pointerup','pointercancel','pointerleave'].forEach(function(t){
+    fireBtn.addEventListener(t,function(){ fireHeld=false; });
+  });
+  document.getElementById('menuBtn').addEventListener('click',function(e){ e.stopPropagation(); toggleMenu(); });
 
   // --- Камера: вращение мышью/пальцем, следует за персонажем (Fortnite-стиль) ---
   var yaw=0.7, pitch=0.28, dist=5.2; // ближе, почти горизонтально за спиной
@@ -452,7 +463,7 @@
   });
   // клик по документу тоже включает мягкий захват
   document.addEventListener('click',function(e){
-    if(e.target.closest && e.target.closest('#joy,#jumpBtn,#menu')) return;
+    if(e.target.closest && e.target.closest('#joy,#jumpBtn,#fireBtn,#menuBtn,#menu')) return;
     if(menuEl && menuEl.classList.contains('show')) return;
     softLock=true; document.body.classList.add('locked'); canvas.style.cursor='none';
     requestLock();
@@ -468,7 +479,7 @@
   });
   canvas.addEventListener('pointermove',function(e){
     if(e.pointerId!==touchLookId) return;
-    applyLook(e.clientX-tlx, e.clientY-tly);
+    applyLook((e.clientX-tlx)*1.5, (e.clientY-tly)*1.5);
     tlx=e.clientX; tly=e.clientY;
   });
   function endTouch(e){ if(e.pointerId===touchLookId) touchLookId=null; }
@@ -548,7 +559,7 @@
       recoil = Math.max(0, recoil - dt*0.5);
       return;
     } else {
-      if(mouseDown && (!menuEl || !menuEl.classList.contains('show')) && (softLock || document.pointerLockElement)) shoot();
+      if(fireHeld || (mouseDown && (!menuEl || !menuEl.classList.contains('show')) && (softLock || document.pointerLockElement))) shoot();
     }
     // Желаемое направление в системе камеры
     var ix=((keys.right)?1:0)-((keys.left)?1:0)+joyVec.x;
@@ -558,7 +569,7 @@
     var mx=rgtX*ix+fwdX*iz, mz=rgtZ*ix+fwdZ*iz;
     var ml=Math.hypot(mx,mz);
     var tvx=0, tvz=0;
-    if(ml>0.01){ var s=Math.min(1,ml); var spd=(keys.shift?RUN_SPEED:WALK_SPEED); tvx=mx/ml*spd*s; tvz=mz/ml*spd*s; }
+    if(ml>0.01){ var s=Math.min(1,ml); var spd=((keys.shift||touchSprint)?RUN_SPEED:WALK_SPEED); tvx=mx/ml*spd*s; tvz=mz/ml*spd*s; }
     var k=Math.min(1,dt*10);
     player.vx+=(tvx-player.vx)*k; player.vz+=(tvz-player.vz)*k;
 
