@@ -113,9 +113,13 @@ class Handler(SimpleHTTPRequestHandler):
                     p['dead'] = bool(data.get('dead', p.get('dead', False)))
                     p['t'] = time.time()
 
-                # accept action events from client
-                action = data.get('action')
-                if action and pid in players:
+                # accept action events from client (single or batch)
+                actions = data.get('actions') or []
+                if data.get('action'):
+                    actions.append(data['action'])
+                for action in actions:
+                    if not action or pid not in players:
+                        continue
                     atype = str(action.get('type', ''))
                     if atype == 'hitMannequin':
                         idx = int(action.get('index', -1))

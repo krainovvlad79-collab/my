@@ -120,7 +120,7 @@
               legL:0,legR:0,armL:0,armR:0, idle:0, squash:1, landPop:0};
 
   // --- Мультиплеер ---
-  var net = { id:null, name:'Игрок', others:{}, online:false, lastSend:0, since:0, hp:100, dead:false, deadUntil:0 };
+  var net = { id:null, name:'Игрок', others:{}, online:false, lastSend:0, since:0, lastEid:0, hp:100, dead:false, deadUntil:0, busy:false, queue:[] };
   try {
     var savedName = localStorage.getItem('mp_name');
     var nm = prompt('Твой ник для мультиплеера:', savedName || 'Игрок');
@@ -136,39 +136,48 @@
       net.id = d.id; net.online = true;
     }catch(e){ net.online=false; net.id=null; setTimeout(netJoin, 2000); }
   }
-  async function netSend(action){
+  function netSend(action){
     if(!net.id){ netJoin(); return; }
-    try{
-      var payload = {
-        id:net.id, name:net.name, x:player.x, y:player.y, z:player.z, face:player.face, pitch:pitch,
-        moving: Math.hypot(player.vx,player.vz)>0.4, hp:net.hp, dead:net.dead, since:net.since
-      };
-      if(action) payload.action = action;
-      var r = await fetch('/update',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
-      if(!r.ok) throw new Error('update failed');
-      var d = await r.json();
-      var incoming = d.players || {};
-      // сохраняем локальные поля интерполяции
-      for(var id in net.others){
-        if(incoming[id]){
-          incoming[id]._x = net.others[id]._x;
-          incoming[id]._y = net.others[id]._y;
-          incoming[id]._z = net.others[id]._z;
-          incoming[id]._face = net.others[id]._face;
-          incoming[id]._idle = net.others[id]._idle;
-          incoming[id]._phase = net.others[id]._phase;
+    if(action) net.queue.push(action);
+    if(net.queue.length>12) net.queue.splice(0, net.queue.length-12);
+    if(net.busy) return;
+    net.busy = true;
+    var pending = net.queue.splice(0, 4); // до 4 действий за запрос
+    var payload = {
+      id:net.id, name:net.name, x:player.x, y:player.y, z:player.z, face:player.face, pitch:pitch,
+      moving: Math.hypot(player.vx,player.vz)>0.4, hp:net.hp, dead:net.dead, since:net.since,
+      actions: pending
+    };
+    fetch('/update',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
+      .then(function(r){ if(!r.ok) throw new Error('update failed'); return r.json(); })
+      .then(function(d){
+        var incoming = d.players || {};
+        // сохраняем локальные поля интерполяции
+        for(var id in net.others){
+          if(incoming[id]){
+            incoming[id]._x = net.others[id]._x;
+            incoming[id]._y = net.others[id]._y;
+            incoming[id]._z = net.others[id]._z;
+            incoming[id]._face = net.others[id]._face;
+            incoming[id]._idle = net.others[id]._idle;
+            incoming[id]._phase = net.others[id]._phase;
+          }
         }
-      }
-      net.others = incoming;
-      net.since = d.lastEvent || net.since;
-      net.online = true;
-      if(d.mannequins) mannequins = d.mannequins;
-      if(d.events) handleNetEvents(d.events);
-    }catch(e){ net.online=false; net.id=null; }
+        net.others = incoming;
+        net.since = Math.max(net.since, d.lastEvent || 0);
+        net.online = true;
+        if(d.mannequins) mannequins = d.mannequins;
+        if(d.events) handleNetEvents(d.events);
+        net.busy = false;
+        if(net.queue.length) netSend();
+      })
+      .catch(function(){ net.online=false; net.id=null; net.busy=false; });
   }
   function handleNetEvents(events){
     for(var i=0;i<events.length;i++){
       var ev=events[i];
+      if(ev.eid && ev.eid<=net.lastEid) continue;
+      if(ev.eid) net.lastEid = ev.eid;
       if(ev.type==='shot'){
         remoteShots.push({x:ev.x,y:ev.y,z:ev.z,vx:ev.vx,vy:ev.vy,vz:ev.vz,life:0.5});
       } else if(ev.type==='hit' && ev.target===net.id){
@@ -285,15 +294,26 @@
   var hitMarker = 0;
   var recoil = 0;
   var hitTexts = [];
+  function pushDamage(key, x, y, z, text, life){
+    // одна свежая надпись на цель — вместо кучи наложенных друг на друга
+    for(var i=hitTexts.length-1;i>=0;i--){
+      if(hitTexts[i].key===key) hitTexts.splice(i,1);
+    }
+    hitTexts.push({key:key, x:x, y:y, z:z, text:text, life:life||0.8});
+  }
   var killFeed = [];
+  var lastKillMsg = {k:'',v:'',t:0};
   function addKillFeed(killer, victim){
+    var now = performance.now();
+    if(lastKillMsg.k===killer && lastKillMsg.v===victim && now-lastKillMsg.t<2500) return;
+    lastKillMsg = {k:killer, v:victim, t:now};
     var feed = document.getElementById('killfeed');
     if(!feed) return;
     var el = document.createElement('div');
     el.className = 'killmsg';
     el.innerHTML = '<b>'+killer+'</b> убил <span class="victim">'+victim+'</span>';
     feed.prepend(el);
-    killFeed.push({el:el, t:performance.now()});
+    killFeed.push({el:el, t:now});
     while(feed.children.length>5) feed.removeChild(feed.lastChild);
   }
   setInterval(function(){
@@ -546,8 +566,8 @@
           if(part){
             m.hp -= dmg; if(m.hp<0) m.hp=0;
             hitMarker = performance.now();
-            hitTexts.push({x:m.x, y:m.y+3.0, z:m.z, text:'-'+dmg+' '+part, life:0.9});
-            if(m.hp<=0){ m.alive=false; m.respawnAt = Date.now()/1000 + 5; hitTexts.push({x:m.x, y:m.y+3.4, z:m.z, text:'Манекен повержен', life:1.4}); addKillFeed(net.name || 'Игрок', 'Манекен'); }
+            pushDamage('m'+mi, m.x, m.y+2.7, m.z, '-'+dmg+' '+part, 0.8);
+            if(m.hp<=0){ m.alive=false; m.respawnAt = Date.now()/1000 + 5; pushDamage('mk'+mi, m.x, m.y+3.8, m.z, 'Манекен повержен', 1.4); addKillFeed(net.name || 'Игрок', 'Манекен'); }
             netSend({type:'hitMannequin', index:mi, damage:dmg, killerName:net.name||'Игрок'});
             hit=true; break;
           }
@@ -569,7 +589,7 @@
                     hitAABB(rx2,ry2,rz2,{minX:0.5,maxX:1.2,minY:1.0,maxY:2.0,minZ:-0.5,maxZ:0.5})){ part2='Рука'; dmg2=5; }
             if(part2){
               hitMarker = performance.now();
-              hitTexts.push({x:ox, y:oy+3.0, z:oz, text:'-'+dmg2+' '+part2, life:0.9});
+              pushDamage('p'+pid, ox, oy+2.7, oz, '-'+dmg2+' '+part2, 0.8);
               netSend({type:'hit', target:pid, damage:dmg2, killerName:net.name||'Игрок'});
               hit=true; break;
             }
