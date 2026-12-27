@@ -733,15 +733,16 @@
     for(var id in net.others){
       var rp = net.others[id];
       if(rp.dead) continue;
-      rp._x = rp._x==null ? rp.x : rp._x + (rp.x-rp._x)*0.25;
-      rp._y = rp._y==null ? rp.y : rp._y + (rp.y-rp._y)*0.25;
-      rp._z = rp._z==null ? rp.z : rp._z + (rp.z-rp._z)*0.25;
+      var k = Math.min(1, DT*12);
+      rp._x = rp._x==null ? rp.x : rp._x + (rp.x-rp._x)*k;
+      rp._y = rp._y==null ? rp.y : rp._y + (rp.y-rp._y)*k;
+      rp._z = rp._z==null ? rp.z : rp._z + (rp.z-rp._z)*k;
       var faceDiff = (rp.face||0) - (rp._face||0);
       while(faceDiff>Math.PI) faceDiff-=Math.PI*2;
       while(faceDiff<-Math.PI) faceDiff+=Math.PI*2;
-      rp._face = (rp._face||0) + faceDiff*0.25;
-      rp._idle = (rp._idle||0) + 0.016;
-      rp._phase = (rp._phase||0) + (rp.moving?0.12:0);
+      rp._face = (rp._face||0) + faceDiff*k;
+      rp._idle = (rp._idle||0) + DT;
+      rp._phase = (rp._phase||0) + (rp.moving?DT*8:0);
       var actor = {x:rp._x,y:rp._y,z:rp._z,face:rp._face,phase:rp._phase,idle:rp._idle,legL:rp.moving?Math.sin(rp._phase)*0.8:Math.sin(rp._idle*1.6)*0.03,legR:rp.moving?-Math.sin(rp._phase)*0.8:-Math.sin(rp._idle*1.6)*0.03,armL:rp.moving?-Math.sin(rp._phase)*0.9:Math.sin(rp._idle*2.0)*0.08,armR:rp.moving?Math.sin(rp._phase)*0.9:-Math.sin(rp._idle*2.0)*0.08,grounded:true,squash:1,moving:rp.moving,vx:0,vz:0};
       addAvatar(avatar, actor, '#d9534f');
     }
@@ -807,10 +808,11 @@
   var LIGHT=[0.45,0.8,0.5]; (function(){var l=Math.hypot(LIGHT[0],LIGHT[1],LIGHT[2]); LIGHT=[LIGHT[0]/l,LIGHT[1]/l,LIGHT[2]/l];})();
 
   var lastT=performance.now();
+  var DT=0.016;
   function draw(now){
-    var dt=Math.min(0.033,(now-lastT)/1000||0.016); lastT=now;
+    var dt=Math.min(0.033,(now-lastT)/1000||0.016); lastT=now; DT=dt;
     update(dt);
-    if(net.id && now-net.lastSend>100){ net.lastSend=now; netSend(); }
+    if(net.id && now-net.lastSend>50){ net.lastSend=now; netSend(); }
     ctx.setTransform(DPR,0,0,DPR,0,0);
     var g=ctx.createLinearGradient(0,0,0,H); g.addColorStop(0,'#6ec6f5'); g.addColorStop(1,'#cfeeff');
     ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
