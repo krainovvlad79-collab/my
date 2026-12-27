@@ -851,31 +851,69 @@
     list.push({faces:[{v:v,c:color}], depth:depth/4, flat:true});
   }
 
-  function addAvatar(list, actor, bodyColor){
-    var speed=Math.hypot(actor.vx||0,actor.vz||0);
-    var moving = speed>0.4 || actor.moving;
-    var phase = actor.phase || 0;
-    var idle = actor.idle || 0;
-    var walkBob=(actor.grounded!==false && moving)?Math.abs(Math.sin(phase))*0.06:0;
-    var idleBob=(actor.grounded!==false ? Math.sin(idle*2.0)*0.01 : 0);
-    var bob=walkBob + idleBob;
+  // Детализированная тактическая модель (шлем, противогаз, бронежилет, подсумки, наколенники)
+  function addAvatar(list, actor, accent){
+    var phase = actor.phase || 0, idle = actor.idle || 0;
+    var moving = (Math.hypot(actor.vx||0,actor.vz||0)>0.4) || actor.moving;
+    var bob = ((actor.grounded!==false && moving)?Math.abs(Math.sin(phase))*0.05:0)
+            + ((actor.grounded!==false)?Math.sin(idle*2.0)*0.01:0);
     var legL=actor.legL||0, legR=actor.legR||0, armL=actor.armL||0, armR=actor.armR||0;
+    var U='#2d3744', U2='#242c37', V='#6b6848', P='#8a7f5c', H='#2b3036', M='#15181c',
+        K='#8d9280', G='#16181a', STR='#5d6b3a', ACC=accent||'#2a6fdc';
+    function B(cx,cy,cz,sx,sy,sz,col,pivot,rot){
+      box(list,cx,cy,cz,sx,sy,sz,col, charFn(pivot||[0,1.5+bob,0],rot||0,actor));
+    }
+    var pL=[-0.25,0.95,0], pR=[0.25,0.95,0];
+    var aL=[-0.72,1.92+bob,0], aR=[0.72,1.92+bob,0];
 
-    // Стиль Roblox: блочный персонаж
-    var skin = '#f5c542';      // жёлтая кожа
-    var shirt = bodyColor || '#2a6fdc';
-    var pants = '#3a7d44';
+    // --- Ноги ---
+    B(-0.25,0.52,0, 0.36,0.86,0.38, U, pL, legL);
+    B( 0.25,0.52,0, 0.36,0.86,0.38, U, pR, legR);
+    // берцы
+    B(-0.25,0.11,0.06, 0.42,0.22,0.52, G, pL, legL);
+    B( 0.25,0.11,0.06, 0.42,0.22,0.52, G, pR, legR);
+    // наколенники
+    B(-0.25,0.48,0.22, 0.34,0.28,0.12, K, pL, legL);
+    B( 0.25,0.48,0.22, 0.34,0.28,0.12, K, pR, legR);
+    // ремни/кобура
+    B( 0.35,0.7,0.05, 0.12,0.30,0.22, '#1c2026', pR, legR);
+    B(-0.25,0.72,0, 0.40,0.08,0.42, STR, pL, legL);
+    B( 0.25,0.72,0, 0.40,0.08,0.42, STR, pR, legR);
 
-    // Ноги
-    box(list,-0.25,0.5,0, 0.45,1.0,0.45, pants, charFn([-0.25,1.0,0],legL,actor));
-    box(list, 0.25,0.5,0, 0.45,1.0,0.45, pants, charFn([ 0.25,1.0,0],legR,actor));
-    // Торс
-    box(list, 0,1.5+bob,0, 1.0,1.0,0.6, shirt, charFn([0,1.5+bob,0],0,actor));
-    // Руки
-    box(list,-0.75,1.5+bob,0, 0.45,1.0,0.45, skin, charFn([-0.75,2.0+bob,0],armL,actor));
-    box(list, 0.75,1.5+bob,0, 0.45,1.0,0.45, skin, charFn([ 0.75,2.0+bob,0],armR,actor));
-    // Голова
-    box(list, 0,2.4+bob,0, 0.8,0.8,0.8, skin, charFn([0,2.4+bob,0],0,actor));
+    // --- Торс и бронежилет ---
+    B(0,1.5+bob,0, 0.94,1.0,0.54, U2);
+    B(0,1.02+bob,0, 0.96,0.14,0.58, '#1b1e22');                 // пояс
+    B(0,1.56+bob,0.30, 0.82,0.72,0.10, V);                      // передняя броня
+    B(0,1.56+bob,-0.30, 0.82,0.72,0.10, V);                     // задняя броня
+    B(0,1.92+bob,0.02, 0.96,0.14,0.62, V);                      // плечевой жилет
+    // подсумки спереди
+    B(-0.25,1.42+bob,0.38, 0.20,0.28,0.12, P);
+    B( 0.00,1.42+bob,0.38, 0.20,0.28,0.12, P);
+    B( 0.25,1.42+bob,0.38, 0.20,0.28,0.12, P);
+    // рюкзак
+    B(0,1.55+bob,-0.44, 0.66,0.78,0.24, V);
+    B(-0.18,1.62+bob,-0.58, 0.14,0.34,0.08, '#2a3138');
+    B( 0.18,1.62+bob,-0.58, 0.14,0.34,0.08, '#2a3138');
+    // цветная нашивка (чтобы отличать игроков)
+    B(-0.30,1.82+bob,0.36, 0.18,0.12,0.04, ACC);
+
+    // --- Руки ---
+    B(-0.72,1.52+bob,0, 0.28,0.78,0.30, U, aL, armL);
+    B( 0.72,1.52+bob,0, 0.28,0.78,0.30, U, aR, armR);
+    B(-0.72,1.94+bob,0, 0.34,0.22,0.34, V, aL, armL);           // наплечники
+    B( 0.72,1.94+bob,0, 0.34,0.22,0.34, V, aR, armR);
+    B(-0.72,1.08+bob,0.04, 0.26,0.20,0.26, G, aL, armL);        // перчатки
+    B( 0.72,1.08+bob,0.04, 0.26,0.20,0.26, G, aR, armR);
+
+    // --- Голова: капюшон, шлем, противогаз ---
+    B(0,2.08+bob,0, 0.62,0.20,0.62, V);                         // воротник/капюшон
+    B(0,2.42+bob,0, 0.76,0.76,0.78, H);                         // шлем
+    B(0,2.82+bob,0, 0.62,0.14,0.66, '#363c42');                 // верх шлема
+    B(0,2.34+bob,0.40, 0.52,0.42,0.18, M);                      // маска
+    B(-0.22,2.34+bob,0.52, 0.16,0.16,0.14, '#2a2f35');          // фильтр слева
+    B( 0.22,2.34+bob,0.52, 0.16,0.16,0.14, '#2a2f35');          // фильтр справа
+    B(-0.18,2.58+bob,0.40, 0.18,0.12,0.06, '#55616b');          // очки
+    B( 0.18,2.58+bob,0.40, 0.18,0.12,0.06, '#55616b');
   }
 
   function buildScene(t){
@@ -989,12 +1027,12 @@
     if(net.dead && net.deathPos){
       // регдол (простая поза на земле)
       var dp=net.deathPos;
-      box(avatar, dp.x, dp.y+0.25, dp.z, 1.0,0.5,0.6, '#2a6fdc', null); // тело
-      box(avatar, dp.x+0.7, dp.y+0.2, dp.z+0.2, 0.9,0.25,0.25, '#f5c542', null); // рука
-      box(avatar, dp.x-0.7, dp.y+0.2, dp.z-0.1, 0.9,0.25,0.25, '#f5c542', null); // рука
-      box(avatar, dp.x+0.25, dp.y+0.2, dp.z+0.9, 0.35,0.25,1.0, '#3a7d44', null); // нога
-      box(avatar, dp.x-0.25, dp.y+0.2, dp.z-0.7, 0.35,0.25,1.0, '#3a7d44', null); // нога
-      box(avatar, dp.x, dp.y+0.35, dp.z-0.6, 0.7,0.7,0.7, '#f5c542', null); // голова
+      box(avatar, dp.x, dp.y+0.25, dp.z, 1.0,0.5,0.6, '#2d3744', null); // тело
+      box(avatar, dp.x+0.7, dp.y+0.2, dp.z+0.2, 0.9,0.25,0.25, '#6b6848', null); // рука
+      box(avatar, dp.x-0.7, dp.y+0.2, dp.z-0.1, 0.9,0.25,0.25, '#6b6848', null); // рука
+      box(avatar, dp.x+0.25, dp.y+0.2, dp.z+0.9, 0.35,0.25,1.0, '#242c37', null); // нога
+      box(avatar, dp.x-0.25, dp.y+0.2, dp.z-0.7, 0.35,0.25,1.0, '#242c37', null); // нога
+      box(avatar, dp.x, dp.y+0.35, dp.z-0.6, 0.7,0.7,0.7, '#2b3036', null); // шлем
     } else {
       if(viewMode !== 'first') { addAvatar(avatar, player, '#2a6fdc'); addWeaponThird(avatar); }
       else { addWeaponFirst(avatar); }
