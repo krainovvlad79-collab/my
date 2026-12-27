@@ -31,7 +31,7 @@
   #menuCard button{display:block;width:100%;margin:10px 0;padding:12px 14px;font-size:16px;border:0;border-radius:10px;cursor:pointer;background:#3b82f6;color:#fff}
   #menuCard button:hover{background:#2563eb}
   #menuCard p{margin-top:10px;font-size:13px;opacity:.8}
-  #hpBox{position:absolute;right:20px;bottom:20px;z-index:7;pointer-events:none;color:#fff;font-size:20px;font-weight:700;text-shadow:0 2px 4px rgba(0,0,0,.7);background:rgba(0,0,0,.45);padding:10px 16px;border-radius:10px;min-width:160px}
+  #hpBox{position:absolute;left:20px;bottom:20px;z-index:7;pointer-events:none;color:#fff;font-size:20px;font-weight:700;text-shadow:0 2px 4px rgba(0,0,0,.7);background:rgba(0,0,0,.45);padding:10px 16px;border-radius:10px;min-width:160px}
   #hpBar{height:8px;background:rgba(255,255,255,.2);border-radius:4px;margin-top:6px;overflow:hidden}
   #hpFill{height:100%;width:100%;background:#4ade80;transition:width .12s linear}
   #killfeed{position:absolute;top:16px;right:16px;width:280px;display:flex;flex-direction:column;gap:8px;z-index:8;pointer-events:none}
@@ -41,6 +41,7 @@
   @keyframes killfade{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
   @media (pointer:coarse){
     #joy,#jumpBtn{display:flex}
+    #joy{bottom:95px}
     #hint{bottom:auto;top:70px}
     #lock{display:none}
   }
