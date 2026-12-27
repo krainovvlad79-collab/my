@@ -3,7 +3,7 @@ import os
 import time
 import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import urlparse, parse_qs
 
 PORT = int(os.environ.get("PORT", "8765"))
 players = {}
@@ -59,6 +59,59 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception:
             return {}
 
+    def _apply_update(self, data):
+        global next_event_id
+        pid = str(data.get('id', ''))
+        with lock:
+            if pid in players:
+                p = players[pid]
+                p['x'] = float(data.get('x', p['x']))
+                p['y'] = float(data.get('y', p['y']))
+                p['z'] = float(data.get('z', p['z']))
+                p['face'] = float(data.get('face', p['face']))
+                p['pitch'] = float(data.get('pitch', p.get('pitch', 0)))
+                p['moving'] = bool(data.get('moving', False))
+                p['name'] = str(data.get('name', p.get('name', 'Игрок')))[:20]
+                p['hp'] = int(data.get('hp', p.get('hp', 100)))
+                p['dead'] = bool(data.get('dead', p.get('dead', False)))
+                p['t'] = time.time()
+
+            actions = data.get('actions') or []
+            if data.get('action'):
+                actions.append(data['action'])
+            for action in actions:
+                if not action or pid not in players:
+                    continue
+                atype = str(action.get('type', ''))
+                if atype == 'hitMannequin':
+                    idx = int(action.get('index', -1))
+                    dmg = int(action.get('damage', 0))
+                    if 0 <= idx < len(mannequins) and mannequins[idx]['alive']:
+                        mannequins[idx]['hp'] = max(0, mannequins[idx]['hp'] - dmg)
+                        if mannequins[idx]['hp'] <= 0:
+                            mannequins[idx]['alive'] = False
+                            mannequins[idx]['respawnAt'] = time.time() + 5
+                            ev = {'eid': next_event_id, 'from': pid, 'type': 'mannequinKill',
+                                  'killerName': str(action.get('killerName', 'Игрок'))[:20],
+                                  'victimName': 'Манекен'}
+                            next_event_id += 1
+                            events.append(ev)
+                else:
+                    ev = {'eid': next_event_id, 'from': pid, 'type': atype}
+                    for k in ('x','y','z','vx','vy','vz','target','damage','killerName','victimName'):
+                        if k in action:
+                            ev[k] = action[k]
+                    next_event_id += 1
+                    events.append(ev)
+
+            since = int(data.get('since', 0))
+            cleanup()
+            others = {k: v for k, v in players.items() if k != pid}
+            new_events = [e for e in events if e['eid'] > since and e.get('from') != pid][-60:]
+            last_eid = events[-1]['eid'] if events else since
+        return {'players': others, 'events': new_events,
+                'lastEvent': last_eid, 'mannequins': mannequins}
+
     def do_OPTIONS(self):
         self.send_response(204)
         self.send_header('Access-Control-Allow-Origin', '*')
@@ -74,9 +127,15 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             return
         if path == '/state':
+            qs = parse_qs(urlparse(self.path).query)
+            since = int(qs.get('since', ['0'])[0])
             with lock:
                 cleanup()
-                self._send_json({'players': players, 'now': time.time()})
+                new_events = [e for e in events if e['eid'] > since][-60:]
+                last_eid = events[-1]['eid'] if events else since
+                self._send_json({'players': players, 'now': time.time(),
+                                 'events': new_events, 'lastEvent': last_eid,
+                                 'mannequins': mannequins})
             return
         return super().do_GET()
 
@@ -100,57 +159,14 @@ class Handler(SimpleHTTPRequestHandler):
             self._send_json({'id': pid, 'x': sx, 'z': sz})
             return
 
+        if path == '/pos':
+            self._apply_update(data)
+            self._send_json({'ok': True})
+            return
+
         if path == '/update':
-            pid = str(data.get('id', ''))
-            with lock:
-                if pid in players:
-                    p = players[pid]
-                    p['x'] = float(data.get('x', p['x']))
-                    p['y'] = float(data.get('y', p['y']))
-                    p['z'] = float(data.get('z', p['z']))
-                    p['face'] = float(data.get('face', p['face']))
-                    p['pitch'] = float(data.get('pitch', p.get('pitch', 0)))
-                    p['moving'] = bool(data.get('moving', False))
-                    p['name'] = str(data.get('name', p.get('name', 'Игрок')))[:20]
-                    p['hp'] = int(data.get('hp', p.get('hp', 100)))
-                    p['dead'] = bool(data.get('dead', p.get('dead', False)))
-                    p['t'] = time.time()
-
-                # accept action events from client (single or batch)
-                actions = data.get('actions') or []
-                if data.get('action'):
-                    actions.append(data['action'])
-                for action in actions:
-                    if not action or pid not in players:
-                        continue
-                    atype = str(action.get('type', ''))
-                    if atype == 'hitMannequin':
-                        idx = int(action.get('index', -1))
-                        dmg = int(action.get('damage', 0))
-                        if 0 <= idx < len(mannequins) and mannequins[idx]['alive']:
-                            mannequins[idx]['hp'] = max(0, mannequins[idx]['hp'] - dmg)
-                            if mannequins[idx]['hp'] <= 0:
-                                mannequins[idx]['alive'] = False
-                                mannequins[idx]['respawnAt'] = time.time() + 5
-                                ev = {'eid': next_event_id, 'from': pid, 'type': 'mannequinKill',
-                                      'killerName': str(action.get('killerName', 'Игрок'))[:20],
-                                      'victimName': 'Манекен'}
-                                next_event_id += 1
-                                events.append(ev)
-                    else:
-                        ev = {'eid': next_event_id, 'from': pid, 'type': atype}
-                        for k in ('x','y','z','vx','vy','vz','target','damage','killerName','victimName'):
-                            if k in action:
-                                ev[k] = action[k]
-                        next_event_id += 1
-                        events.append(ev)
-
-                since = int(data.get('since', 0))
-                cleanup()
-                others = {k: v for k, v in players.items() if k != pid}
-                new_events = [e for e in events if e['eid'] > since and e.get('from') != pid][-60:]
-                last_eid = events[-1]['eid'] if events else since
-            self._send_json({'players': others, 'events': new_events, 'lastEvent': last_eid, 'mannequins': mannequins})
+            result = self._apply_update(data)
+            self._send_json(result)
             return
 
         if path == '/leave':
