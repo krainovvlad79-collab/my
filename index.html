@@ -175,7 +175,8 @@
         net.hp = Math.max(0, net.hp - (ev.damage||0));
         hitMarker = performance.now();
         if(net.hp<=0 && !net.dead){
-          net.dead=true; net.deadUntil=performance.now()+3000;
+          net.dead=true; net.deadUntil=performance.now()+5000;
+          net.deathPos={x:player.x,y:player.y,z:player.z,face:player.face,t:performance.now()};
           addKillFeed(ev.killerName||'Игрок', net.name || 'Игрок');
           netSend({type:'kill', killerName:ev.killerName||'Игрок', victimName:net.name||'Игрок'});
         }
@@ -420,7 +421,21 @@
   var WALK_SPEED=3.6, RUN_SPEED=7.5, GRAV=26, JUMP=12;
   function update(dt){
     var wasGrounded = player.grounded;
-    if(mouseDown && (!menuEl || !menuEl.classList.contains('show')) && (softLock || document.pointerLockElement)) shoot();
+    if(net.dead){
+      if(performance.now() >= net.deadUntil){
+        net.dead=false; net.hp=100; net.deathPos=null;
+        player.x=0; player.y=0; player.z=0; player.vx=player.vy=player.vz=0;
+      }
+      // камера смотрит на тело
+      var dp = net.deathPos || {x:player.x,y:player.y,z:player.z};
+      camTarget[0]+=(dp.x-camTarget[0])*0.08;
+      camTarget[1]+=(dp.y+1.0-camTarget[1])*0.08;
+      camTarget[2]+=(dp.z-camTarget[2])*0.08;
+      recoil = Math.max(0, recoil - dt*0.5);
+      return;
+    } else {
+      if(mouseDown && (!menuEl || !menuEl.classList.contains('show')) && (softLock || document.pointerLockElement)) shoot();
+    }
     // Желаемое направление в системе камеры
     var ix=((keys.right)?1:0)-((keys.left)?1:0)+joyVec.x;
     var iz=((keys.up)?1:0)-((keys.down)?1:0)+joyVec.y;
@@ -575,11 +590,7 @@
       rb.x+=rb.vx*dt; rb.y+=rb.vy*dt; rb.z+=rb.vz*dt; rb.life-=dt;
       if(rb.life<=0) remoteShots.splice(i,1);
     }
-    // респавн игрока
-    if(net.dead && performance.now() >= net.deadUntil){
-      net.dead=false; net.hp=100;
-      player.x=0; player.y=0; player.z=0; player.vx=player.vy=player.vz=0;
-    }
+    // респавн игрока обрабатывается выше
     // респавн манекенов (локально, если нет сервера)
     if(!net.online){
       var nowSec = Date.now()/1000;
@@ -599,6 +610,16 @@
   var cam=[0,0,0], right=[1,0,0], cup=[0,1,0], fwd=[0,0,-1];
   function setupCam(){
     var cp=Math.cos(pitch), sp=Math.sin(pitch);
+    if(net.dead){
+      var dp = net.deathPos || {x:player.x,y:player.y,z:player.z};
+      var distD = 5.5;
+      cam=[ dp.x + distD*cp*Math.sin(yaw), dp.y + 1.2 + distD*sp, dp.z + distD*cp*Math.cos(yaw) ];
+      fwd=[dp.x-cam[0], dp.y+0.8-cam[1], dp.z-cam[2]];
+      var l=Math.hypot(fwd[0],fwd[1],fwd[2]); fwd=[fwd[0]/l,fwd[1]/l,fwd[2]/l];
+      right=[-fwd[2],0,fwd[0]]; l=Math.hypot(right[0],right[1],right[2])||1; right=[right[0]/l,right[1]/l,right[2]/l];
+      cup=[right[1]*fwd[2]-right[2]*fwd[1], right[2]*fwd[0]-right[0]*fwd[2], right[0]*fwd[1]-right[1]*fwd[0]];
+      return;
+    }
     if(viewMode === 'first'){
       // От первого лица: камера в голове
       cam=[player.x, player.y + 2.35, player.z];
@@ -806,8 +827,19 @@
     }
 
     // я
-    if(viewMode !== 'first') { addAvatar(avatar, player, '#2a6fdc'); addWeaponThird(avatar); }
-    else { addWeaponFirst(avatar); }
+    if(net.dead && net.deathPos){
+      // регдол (простая поза на земле)
+      var dp=net.deathPos;
+      box(avatar, dp.x, dp.y+0.25, dp.z, 1.0,0.5,0.6, '#2a6fdc', null); // тело
+      box(avatar, dp.x+0.7, dp.y+0.2, dp.z+0.2, 0.9,0.25,0.25, '#f5c542', null); // рука
+      box(avatar, dp.x-0.7, dp.y+0.2, dp.z-0.1, 0.9,0.25,0.25, '#f5c542', null); // рука
+      box(avatar, dp.x+0.25, dp.y+0.2, dp.z+0.9, 0.35,0.25,1.0, '#3a7d44', null); // нога
+      box(avatar, dp.x-0.25, dp.y+0.2, dp.z-0.7, 0.35,0.25,1.0, '#3a7d44', null); // нога
+      box(avatar, dp.x, dp.y+0.35, dp.z-0.6, 0.7,0.7,0.7, '#f5c542', null); // голова
+    } else {
+      if(viewMode !== 'first') { addAvatar(avatar, player, '#2a6fdc'); addWeaponThird(avatar); }
+      else { addWeaponFirst(avatar); }
+    }
     return {ground:ground, objects:objects, avatar:avatar};
   }
 
@@ -935,6 +967,14 @@
     }
     var hpEl=document.getElementById('hp');
     if(hpEl){ hpEl.textContent = net.dead ? 'Ты погиб. Респавн...' : ('HP: '+net.hp); hpEl.style.color = net.dead ? '#ff8080' : '#7CFC90'; }
+    // экран смерти
+    if(net.dead){
+      ctx.fillStyle='rgba(0,0,0,0.25)'; ctx.fillRect(0,0,W,H);
+      ctx.fillStyle='#fff'; ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.font='bold 42px system-ui,sans-serif'; ctx.fillText('Ты погиб', W/2, H/2-20);
+      var left = Math.max(0, Math.ceil((net.deadUntil - performance.now())/1000));
+      ctx.font='20px system-ui,sans-serif'; ctx.fillText('Респавн через '+left+' с', W/2, H/2+24);
+    }
     // хитмаркер
     if(performance.now()-hitMarker < 120){
       ctx.strokeStyle='rgba(255,80,80,0.95)'; ctx.lineWidth=2;
