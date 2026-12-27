@@ -194,10 +194,11 @@
   function netPoll(){
     if(!net.id || net.polling) return;
     net.polling=true;
-    fetch('/state?since='+net.since)
+    fetch('/state?id='+encodeURIComponent(net.id)+'&since='+net.since)
       .then(function(r){ if(!r.ok) throw new Error('state failed'); return r.json(); })
       .then(function(d){
         var incoming = d.players || {};
+        delete incoming[net.id]; // никогда не рисуем самого себя «другим игроком»
         var now = performance.now();
         for(var id in incoming){
           var p = incoming[id], old = net.others[id];

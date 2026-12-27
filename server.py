@@ -129,11 +129,13 @@ class Handler(SimpleHTTPRequestHandler):
         if path == '/state':
             qs = parse_qs(urlparse(self.path).query)
             since = int(qs.get('since', ['0'])[0])
+            me = qs.get('id', [''])[0]
             with lock:
                 cleanup()
                 new_events = [e for e in events if e['eid'] > since][-60:]
                 last_eid = events[-1]['eid'] if events else since
-                self._send_json({'players': players, 'now': time.time(),
+                others = {k: v for k, v in players.items() if k != me}
+                self._send_json({'players': others, 'now': time.time(),
                                  'events': new_events, 'lastEvent': last_eid,
                                  'mannequins': mannequins})
             return
