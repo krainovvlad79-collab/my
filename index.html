@@ -33,6 +33,9 @@
   #menuCard button{display:block;width:100%;margin:10px 0;padding:12px 14px;font-size:16px;border:0;border-radius:10px;cursor:pointer;background:#3b82f6;color:#fff}
   #menuCard button:hover{background:#2563eb}
   #menuCard p{margin-top:10px;font-size:13px;opacity:.8}
+  .setting{margin:14px 0 6px;text-align:left;font-size:14px}
+  .setting label{display:flex;justify-content:space-between;margin-bottom:6px}
+  .setting input[type=range]{width:100%;cursor:pointer}
   #hpBox{position:absolute;left:20px;bottom:20px;z-index:7;pointer-events:none;color:#fff;font-size:20px;font-weight:700;text-shadow:0 2px 4px rgba(0,0,0,.7);background:rgba(0,0,0,.45);padding:10px 16px;border-radius:10px;min-width:160px}
   #hpBar{height:8px;background:rgba(255,255,255,.2);border-radius:4px;margin-top:6px;overflow:hidden}
   #hpFill{height:100%;width:100%;background:#4ade80;transition:width .12s linear}
@@ -82,6 +85,10 @@
   <div id="menuCard">
     <h2>Меню</h2>
     <button id="mode1">Продолжить</button>
+    <div class="setting">
+      <label>Чувствительность <span id="sensVal">1.0</span></label>
+      <input id="sensSlider" type="range" min="0.3" max="2.5" step="0.1" value="1">
+    </div>
     <button id="btnToMain">В главное меню</button>
     <p>Esc — закрыть меню</p>
   </div>
@@ -476,7 +483,19 @@
   var yaw=0.7, pitch=0.28, dist=5.2; // ближе, почти горизонтально за спиной
   var SHOULDER=1.25; // камера через правое плечо -> персонаж слева, центр под прицелом
   var camTarget=[0,2.2,0];
-  var SENS=0.0028;
+  var SENS = 0.0028 * (parseFloat((function(){try{return localStorage.getItem('mp_sens');}catch(e){return null;}})()) || 1);
+  (function initSens(){
+    var sl=document.getElementById('sensSlider'), val=document.getElementById('sensVal');
+    var cur=SENS/0.0028;
+    if(sl){ sl.value=cur; }
+    if(val){ val.textContent=cur.toFixed(1); }
+    if(sl) sl.addEventListener('input',function(){
+      var k=parseFloat(sl.value)||1;
+      SENS=0.0028*k;
+      if(val) val.textContent=k.toFixed(1);
+      try{ localStorage.setItem('mp_sens', String(k)); }catch(e){}
+    });
+  })();
   var viewMode = 'first'; // только первое лицо
   var bullets = [];
   var remoteShots = [];
