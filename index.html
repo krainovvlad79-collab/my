@@ -136,11 +136,11 @@
 
   function buildMap(mode){
     MAP_SIZE = (mode === '1v1') ? 24 : 60;
-    GROUND_COLOR = (mode === '1v1') ? '#c9a87e' : '#cdb993';
-    GROUND_ALT   = (mode === '1v1') ? '#bfa074' : '#c4ad85';
+    GROUND_COLOR = (mode === '1v1') ? '#c9a87e' : '#4e825f';
+    GROUND_ALT   = (mode === '1v1') ? '#bfa074' : '#467857';
     PLATFORMS = [{cx:0, cz:0, sx:MAP_SIZE*2, sz:MAP_SIZE*2, top:0, bottom:-0.6, c:GROUND_COLOR, ground:true}];
     if(mode === '1v1') buildDuelArena();
-    else { customGround = null; if(mirageReady) buildMirage(); else buildDust2(); }
+    else { customGround = null; buildSandstone(); }
   }
 
   // Простая терракотовая арена 1 на 1 (до японских правок)
@@ -172,53 +172,41 @@
     b(0,-8, 4,2,1.3,A); b(0,8, 4,2,1.3,A);
   }
 
-  // Карта в стиле Dust 2 (CS): A и B пленты, Лонг, Мид с дверями, Тоннели, ящики
-  function buildDust2(){
-    function b(x,z,w,d,h,c,wall,bottom){
-      PLATFORMS.push({cx:x,cz:z,sx:w,sz:d,top:h,bottom:(bottom==null?0:bottom),c:c,wall:!!wall});
+  // Старая карта Сендстоун (зелёный пол, песчаниковые постройки)
+  function buildSandstone(){
+    function b(x,z,w,d,h,c,wall){
+      PLATFORMS.push({cx:x,cz:z,sx:w,sz:d,top:h,bottom:0,c:c,wall:!!wall});
     }
-    var D1='#c2a47a', D2='#b5966d', D3='#cfb48d', ST='#9c8565', CR='#8b6238', CR2='#a07446';
+    var S1='#d2b88a', S2='#c7a878', S3='#dec8a0', S4='#b89768';
+    var CR='#9a6b3f', CR2='#b07e4e';
     var M=MAP_SIZE;
-    // Периметр (сплошная граница карты)
-    b(-40,-M+4, 40,8,11,D2,true); b(0,-M+4, 40,8,13,D1,true); b(40,-M+4, 40,8,11,D3,true);
-    b(-40, M-4, 40,8,11,D1,true); b(0, M-4, 40,8,13,D2,true); b(40, M-4, 40,8,11,D3,true);
-    b(-M+4,-28, 8,56,12,D3,true); b(-M+4,28, 8,56,10,D1,true);
-    b( M-4,-28, 8,56,10,D2,true); b( M-4,28, 8,56,12,D1,true);
+    b(-40,-M+4, 40,8,11,S2,true); b(0,-M+4, 40,8,14,S1,true); b(40,-M+4, 40,8,10,S3,true);
+    b(-40, M-4, 40,8,10,S1,true); b(0, M-4, 40,8,13,S2,true); b(40, M-4, 40,8,11,S3,true);
+    b(-M+4,-28, 8,56,12,S3,true); b(-M+4,28, 8,56,10,S1,true);
+    b( M-4,-28, 8,56,10,S2,true); b( M-4,28, 8,56,12,S1,true);
 
-    // B-плент (северо-запад)
-    b(-28,-28, 14,14,1.2,D2);
-    b(-30,-22, 3,3,2,CR); b(-24,-30, 3,3,2,CR2);
-    b(-34,-34, 8,3,4,D1);
-    // Тоннели (запад)
-    b(-40,-10, 3,24,5,D1); b(-22,-10, 3,24,5,D2);
-    b(-30,0, 8,3,1.6,CR);
-    b(-30,8, 6,3,1.4,CR2);
+    b(-28,-26, 16,12,8,S1); b(28,-26, 16,12,8,S2);
+    b(-28, 26, 16,12,8,S2); b(28, 26, 16,12,8,S1);
+    b(-36,-4, 10,14,6,S3); b(36,4, 10,14,6,S3);
+    b(-10,-38, 14,8,7,S2); b(10,38, 14,8,7,S1);
+    b(-12,36, 12,6,5,S3); b(12,-36, 12,6,5,S4);
 
-    // A-плент (северо-восток)
-    b(28,-28, 14,14,1.0,D1);
-    b(30,-22, 3,3,2,CR); b(24,-30, 3,3,2,CR2);
-    b(34,-34, 8,3,4,D2);
-    // Рампа на A
-    b(28,-18, 8,3,0.5,D3); b(28,-15, 8,3,1.0,D3);
-    // Лонг A (восточная улица)
-    b(40,5, 3,40,6,D2); b(24,10, 3,28,5,D1);
-    b(30,-12, 6,2,4,D1,false,2.5); // ворота Лонга
-    b(32,20, 6,4,1.8,CR);
+    b(-16,-7, 4,10,4,S4); b(-16,7, 4,10,4,S4);
+    b( 16,-7, 4,10,4,S4); b( 16,7, 4,10,4,S4);
+    b(-7,-16, 10,4,4,S2); b(7,16, 10,4,4,S2);
+    b(-7, 16, 10,4,4,S3); b(7,-16, 10,4,4,S3);
 
-    // Мид и двери
-    b(-5,0, 3,2,4,D2); b(5,0, 3,2,4,D2);
-    b(0,0, 10,2,4,D1,false,2.5);   // перемычка над дверями
-    b(-2,0, 1.0,2,2.2,D2); b(2,0, 1.0,2,2.2,D2); // створки
-    b(0,10, 4,3,1.6,CR); b(0,-10, 4,3,1.6,CR2);
-    // Кэтвок (проход от мида к A)
-    b(12,-10, 8,3,1.6,D3); b(18,-14, 6,3,1.6,D3);
+    b(0,0, 10,10,2,S1); b(0,-6, 4,2,1,S3); b(0,6, 4,2,1,S3);
 
-    // Укрытия на спавнах и в проходах
-    b(-10,-40, 5,3,1.5,CR); b(10,-40, 5,3,1.5,CR2);
-    b(-10,38, 5,3,1.5,CR2); b(10,38, 5,3,1.5,CR);
-    b(-12,18, 3,3,1.6,CR);  b(12,18, 3,3,1.6,CR2);
-    b(-20,5, 3,3,1.8,CR2);  b(20,-5, 3,3,1.8,CR);
+    b(-8,-10, 2.5,2.5,1.6,CR);  b(8,-10, 2.5,2.5,1.6,CR2);
+    b(-8, 10, 2.5,2.5,1.6,CR2); b(8, 10, 2.5,2.5,1.6,CR);
+    b(-24,-8, 3,3,2,CR);        b(24,8, 3,3,2,CR2);
+    b(-24, 8, 3,3,2,CR2);       b(24,-8, 3,3,2,CR);
+    b(0,-26, 4,2,1.4,CR);       b(0,26, 4,2,1.4,CR2);
+    b(-40,-16, 3,3,2,CR);       b(40,16, 3,3,2,CR);
+    b(-40, 16, 3,3,2,CR2);      b(40,-16, 3,3,2,CR2);
   }
+
   // Загрузка карты Mirage из overview-изображения (из присланного архива)
   var miragePixels=null, mirageReady=false;
   (function loadMirage(){
@@ -344,11 +332,9 @@
     buildMap(mode);
     mannequins = (mode === '1v1')
       ? [{x:-14,z:0,y:0,hp:100,alive:true,respawnAt:0},{x:14,z:0,y:0,hp:100,alive:true,respawnAt:0}]
-      : [{x:30,z:28,y:0,hp:100,alive:true,respawnAt:0},   // A
-         {x:0,z:-38,y:0,hp:100,alive:true,respawnAt:0},   // B
-         {x:2,z:0,y:0,hp:100,alive:true,respawnAt:0},     // Мид
-         {x:-6,z:-20,y:0,hp:100,alive:true,respawnAt:0},  // Дворец
-         {x:22,z:10,y:0,hp:100,alive:true,respawnAt:0}];  // Рампа
+      : [{x:0,z:-22,y:0,hp:100,alive:true,respawnAt:0},{x:0,z:22,y:0,hp:100,alive:true,respawnAt:0},
+         {x:-22,z:0,y:0,hp:100,alive:true,respawnAt:0},{x:22,z:0,y:0,hp:100,alive:true,respawnAt:0},
+         {x:0,z:0,y:2,hp:100,alive:true,respawnAt:0}];
     net.hp=100; net.dead=false; net.others={}; net.deathPos=null;
     player.x=0; player.z=(mode==='1v1'?-14:-10); player.y=0; player.vx=player.vy=player.vz=0;
     camTarget[0]=0; camTarget[2]=player.z;
@@ -1491,7 +1477,7 @@
     // статус онлайна
     var onlineEl=document.getElementById('online');
     if(onlineEl){
-      if(net.id){ var n=Object.keys(net.others).length+1; onlineEl.textContent='Режим: '+(net.mode==='1v1'?'1 на 1':'Каждый сам за себя')+' · Карта: '+(net.mode==='1v1'?'Арена':'Mirage')+' · Игроков: '+n+' (ты: '+net.name+')'; }
+      if(net.id){ var n=Object.keys(net.others).length+1; onlineEl.textContent='Режим: '+(net.mode==='1v1'?'1 на 1':'Каждый сам за себя')+' · Игроков: '+n+' (ты: '+net.name+')'; }
       else { onlineEl.textContent='Одиночная игра (запусти server.py для мультиплеера)'; }
     }
     var hpEl=document.getElementById('hpText');

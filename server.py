@@ -17,11 +17,11 @@ def make_mannequins(mode):
             {'x': 10,  'z': 0, 'y': 0, 'hp': 100, 'alive': True, 'respawnAt': 0},
         ]
     return [
-        {'x': 30, 'z': 28,  'y': 0, 'hp': 100, 'alive': True, 'respawnAt': 0},  # A
-        {'x': 0,  'z': -38, 'y': 0, 'hp': 100, 'alive': True, 'respawnAt': 0},  # B
-        {'x': 2,  'z': 0,   'y': 0, 'hp': 100, 'alive': True, 'respawnAt': 0},  # Мид
-        {'x': -6, 'z': -20, 'y': 0, 'hp': 100, 'alive': True, 'respawnAt': 0},  # Дворец
-        {'x': 22, 'z': 10,  'y': 0, 'hp': 100, 'alive': True, 'respawnAt': 0},  # Рампа
+        {'x': 0,   'z': -22, 'y': 0, 'hp': 100, 'alive': True, 'respawnAt': 0},
+        {'x': 0,   'z': 22,  'y': 0, 'hp': 100, 'alive': True, 'respawnAt': 0},
+        {'x': -22, 'z': 0,   'y': 0, 'hp': 100, 'alive': True, 'respawnAt': 0},
+        {'x': 22,  'z': 0,   'y': 0, 'hp': 100, 'alive': True, 'respawnAt': 0},
+        {'x': 0,   'z': 0,   'y': 2, 'hp': 100, 'alive': True, 'respawnAt': 0},
     ]
 
 
@@ -170,9 +170,9 @@ class Handler(SimpleHTTPRequestHandler):
             pid = str(int(time.time() * 1000)) + str(os.getpid())[-3:]
             spawns = (
                 [(0, -14), (0, 14)] if mode == '1v1' else
-                [(-36, 22), (38, 10), (30, 28), (0, -38),
-                 (-20, 4), (-16, 24), (-4, -40), (-4, 40),
-                 (2, 0), (22, 10), (-6, -20), (28, 12)]
+                [(0, -35), (0, 35), (-30, 35), (30, 35),
+                 (-40, -35), (40, -35), (-15, 0), (15, 0),
+                 (0, 20), (0, -20), (-30, 8), (30, 0)]
             )
             with lock:
                 cleanup(room)
