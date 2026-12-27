@@ -115,12 +115,37 @@
   }
   window.addEventListener('resize',resize); resize();
 
-  // --- Карта в стиле «Сендстоун» (Standoff) ---
-  var MAP_SIZE = 60; // половина размера карты
-  var PLATFORMS=[
-    {cx:0, cz:0, sx:MAP_SIZE*2, sz:MAP_SIZE*2, top:0, bottom:-0.6, c:'#d9c39c', ground:true}
-  ];
-  (function buildSandstone(){
+  // --- Карты по режимам ---
+  var MAP_SIZE = 60;
+  var PLATFORMS = [];
+  var GROUND_COLOR = '#d9c39c';
+
+  function buildMap(mode){
+    MAP_SIZE = (mode === '1v1') ? 24 : 60;
+    GROUND_COLOR = (mode === '1v1') ? '#c9a87e' : '#d9c39c';
+    PLATFORMS = [{cx:0, cz:0, sx:MAP_SIZE*2, sz:MAP_SIZE*2, top:0, bottom:-0.6, c:GROUND_COLOR, ground:true}];
+    if(mode === '1v1') buildDuelArena();
+    else buildSandstone();
+  }
+
+  function buildDuelArena(){
+    function b(x,z,w,d,h,c,wall){ PLATFORMS.push({cx:x,cz:z,sx:w,sz:d,top:h,bottom:0,c:c,wall:!!wall}); }
+    var A='#a8764e', B='#956745', C='#b9895f', CR='#7d5330';
+    var M=MAP_SIZE;
+    // Периметр (сплошной, без просветов)
+    b(0,-M+4, M*2,8,10,A,true); b(0,M-4, M*2,8,10,B,true);
+    b(-M+4,0, 8,M*2-16,10,C,true); b(M-4,0, 8,M*2-16,10,A,true);
+    // Центральная стена с двумя проходами
+    b(-13,0, 10,3,4,B); b(13,0, 10,3,4,B);
+    // Две боковые улочки и укрытия (симметрично)
+    b(-8,-10, 3,3,1.8,CR); b(8,10, 3,3,1.8,CR);
+    b(8,-10, 3,3,1.8,CR);  b(-8,10, 3,3,1.8,CR);
+    b(0,-6, 4,2,1.2,C);    b(0,6, 4,2,1.2,C);
+    b(-16,-10, 4,4,3,A);   b(16,10, 4,4,3,A);
+    b(16,-10, 4,4,3,C);    b(-16,10, 4,4,3,C);
+  }
+
+  function buildSandstone(){
     function b(x,z,w,d,h,c,wall){
       PLATFORMS.push({cx:x,cz:z,sx:w,sz:d,top:h,bottom:0,c:c,wall:!!wall});
     }
@@ -175,7 +200,8 @@
     b(0, -26, 4,2,1.4, CR);      b(0,  26, 4,2,1.4, CR2);
     b(-40,-16, 3,3,2, CR);       b( 40, 16, 3,3,2, CR);
     b(-40, 16, 3,3,2, CR2);      b( 40,-16, 3,3,2, CR2);
-  })();
+  }
+  buildMap('ffa'); // карта на фоне главного меню
   var HALF=0.35; // полширины персонажа
 
   // --- Персонаж ---
@@ -223,9 +249,15 @@
     try{ localStorage.setItem('mp_name', nm); }catch(e){}
     document.getElementById('mainMenu').classList.add('hide');
     document.getElementById('mmStatus').textContent='';
+    buildMap(mode);
+    mannequins = (mode === '1v1')
+      ? [{x:-10,z:0,y:0,hp:100,alive:true,respawnAt:0},{x:10,z:0,y:0,hp:100,alive:true,respawnAt:0}]
+      : [{x:0,z:-22,y:0,hp:100,alive:true,respawnAt:0},{x:0,z:22,y:0,hp:100,alive:true,respawnAt:0},
+         {x:-22,z:0,y:0,hp:100,alive:true,respawnAt:0},{x:22,z:0,y:0,hp:100,alive:true,respawnAt:0},
+         {x:0,z:0,y:2,hp:100,alive:true,respawnAt:0}];
     net.hp=100; net.dead=false; net.others={}; net.deathPos=null;
-    player.x=0; player.z=-10; player.y=0; player.vx=player.vy=player.vz=0;
-    camTarget[0]=0; camTarget[2]=-10;
+    player.x=0; player.z=(mode==='1v1'?-14:-10); player.y=0; player.vx=player.vy=player.vz=0;
+    camTarget[0]=0; camTarget[2]=player.z;
     started = true;
     netJoin();
   }
@@ -243,7 +275,7 @@
     if(!net.id){ netJoin(); return; }
     if(net.queue.length>16) net.queue.splice(0, net.queue.length-16);
     var payload = {
-      id:net.id, name:net.name, x:player.x, y:player.y, z:player.z, face:yaw, pitch:pitch,
+      id:net.id, mode:net.mode, name:net.name, x:player.x, y:player.y, z:player.z, face:yaw, pitch:pitch,
       moving: Math.hypot(player.vx,player.vz)>0.4, hp:net.hp, dead:net.dead,
       actions: net.queue.splice(0, 8)
     };
@@ -255,7 +287,7 @@
   function netPoll(){
     if(!started || !net.id || net.polling) return;
     net.polling=true;
-    fetch('/state?id='+encodeURIComponent(net.id)+'&since='+net.since)
+    fetch('/state?id='+encodeURIComponent(net.id)+'&mode='+encodeURIComponent(net.mode)+'&since='+net.since)
       .then(function(r){ if(!r.ok) throw new Error('state failed'); return r.json(); })
       .then(function(d){
         var incoming = d.players || {};
@@ -1030,9 +1062,11 @@
     var objects=[];
     var avatar=[];
     // Земля — плоские плитки (только верхняя грань), без боковых стенок
+    var g1='rgb('+shade(GROUND_COLOR,1.0).join(',')+')';
+    var g2='rgb('+shade(GROUND_COLOR,0.95).join(',')+')';
     for(var gx=-MAP_SIZE;gx<MAP_SIZE;gx+=4){
       for(var gz=-MAP_SIZE;gz<MAP_SIZE;gz+=4){
-        groundTile(ground, gx+2, gz+2, 4, 4, ((gx+gz)%8===0)?'#ddc69e':'#d5bc92');
+        groundTile(ground, gx+2, gz+2, 4, 4, ((gx+gz)%8===0)?g1:g2);
       }
     }
     PLATFORMS.forEach(function(p){

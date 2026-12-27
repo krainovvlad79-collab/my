@@ -6,39 +6,53 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 PORT = int(os.environ.get("PORT", "8765"))
-players = {}
-events = []  # {id, type, ...}
-next_event_id = 1
 lock = threading.Lock()
 STALE = 4  # seconds
 
-def make_mannequins():
+
+def make_mannequins(mode):
+    if mode == '1v1':
+        return [
+            {'x': -10, 'z': 0, 'y': 0, 'hp': 100, 'alive': True, 'respawnAt': 0},
+            {'x': 10,  'z': 0, 'y': 0, 'hp': 100, 'alive': True, 'respawnAt': 0},
+        ]
     return [
-        {'x':0,  'z':-22, 'y':0, 'hp':100, 'alive':True, 'respawnAt':0},
-        {'x':0,  'z':22,  'y':0, 'hp':100, 'alive':True, 'respawnAt':0},
-        {'x':-22,'z':0,   'y':0, 'hp':100, 'alive':True, 'respawnAt':0},
-        {'x':22, 'z':0,   'y':0, 'hp':100, 'alive':True, 'respawnAt':0},
-        {'x':0,  'z':0,   'y':2, 'hp':100, 'alive':True, 'respawnAt':0},
+        {'x': 0,   'z': -22, 'y': 0, 'hp': 100, 'alive': True, 'respawnAt': 0},
+        {'x': 0,   'z': 22,  'y': 0, 'hp': 100, 'alive': True, 'respawnAt': 0},
+        {'x': -22, 'z': 0,   'y': 0, 'hp': 100, 'alive': True, 'respawnAt': 0},
+        {'x': 22,  'z': 0,   'y': 0, 'hp': 100, 'alive': True, 'respawnAt': 0},
+        {'x': 0,   'z': 0,   'y': 2, 'hp': 100, 'alive': True, 'respawnAt': 0},
     ]
 
-mannequins = make_mannequins()
-gameMode = '1v1'
+
+def make_room(mode):
+    return {
+        'mode': mode,
+        'players': {},
+        'events': [],
+        'next': 1,
+        'mannequins': make_mannequins(mode),
+    }
 
 
-def cleanup():
-    global events
+rooms = {'1v1': make_room('1v1'), 'ffa': make_room('ffa')}
+
+
+def get_room(mode):
+    return rooms.get(mode, rooms['ffa'])
+
+
+def cleanup(room):
     now = time.time()
-    dead = [pid for pid, p in players.items() if now - p.get('t', 0) > STALE]
-    for pid in dead:
-        del players[pid]
-    # respawn mannequins
-    for m in mannequins:
+    for pid, p in list(room['players'].items()):
+        if now - p.get('t', 0) > STALE:
+            del room['players'][pid]
+    for m in room['mannequins']:
         if (not m['alive']) and now >= m.get('respawnAt', 0):
             m['alive'] = True
             m['hp'] = 100
-    # keep recent events only
-    if len(events) > 200:
-        events = events[-200:]
+    if len(room['events']) > 200:
+        room['events'] = room['events'][-200:]
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -60,10 +74,10 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception:
             return {}
 
-    def _apply_update(self, data):
-        global next_event_id
+    def _apply_update(self, data, room):
         pid = str(data.get('id', ''))
         with lock:
+            players = room['players']
             if pid in players:
                 p = players[pid]
                 p['x'] = float(data.get('x', p['x']))
@@ -87,31 +101,32 @@ class Handler(SimpleHTTPRequestHandler):
                 if atype == 'hitMannequin':
                     idx = int(action.get('index', -1))
                     dmg = int(action.get('damage', 0))
-                    if 0 <= idx < len(mannequins) and mannequins[idx]['alive']:
-                        mannequins[idx]['hp'] = max(0, mannequins[idx]['hp'] - dmg)
-                        if mannequins[idx]['hp'] <= 0:
-                            mannequins[idx]['alive'] = False
-                            mannequins[idx]['respawnAt'] = time.time() + 5
-                            ev = {'eid': next_event_id, 'from': pid, 'type': 'mannequinKill',
+                    ms = room['mannequins']
+                    if 0 <= idx < len(ms) and ms[idx]['alive']:
+                        ms[idx]['hp'] = max(0, ms[idx]['hp'] - dmg)
+                        if ms[idx]['hp'] <= 0:
+                            ms[idx]['alive'] = False
+                            ms[idx]['respawnAt'] = time.time() + 5
+                            ev = {'eid': room['next'], 'from': pid, 'type': 'mannequinKill',
                                   'killerName': str(action.get('killerName', 'Игрок'))[:20],
                                   'victimName': 'Манекен'}
-                            next_event_id += 1
-                            events.append(ev)
+                            room['next'] += 1
+                            room['events'].append(ev)
                 else:
-                    ev = {'eid': next_event_id, 'from': pid, 'type': atype}
+                    ev = {'eid': room['next'], 'from': pid, 'type': atype}
                     for k in ('x','y','z','vx','vy','vz','target','damage','killerName','victimName'):
                         if k in action:
                             ev[k] = action[k]
-                    next_event_id += 1
-                    events.append(ev)
+                    room['next'] += 1
+                    room['events'].append(ev)
 
             since = int(data.get('since', 0))
-            cleanup()
+            cleanup(room)
             others = {k: v for k, v in players.items() if k != pid}
-            new_events = [e for e in events if e['eid'] > since and e.get('from') != pid][-60:]
-            last_eid = events[-1]['eid'] if events else since
+            new_events = [e for e in room['events'] if e['eid'] > since and e.get('from') != pid][-60:]
+            last_eid = room['events'][-1]['eid'] if room['events'] else since
         return {'players': others, 'events': new_events,
-                'lastEvent': last_eid, 'mannequins': mannequins}
+                'lastEvent': last_eid, 'mannequins': room['mannequins']}
 
     def do_OPTIONS(self):
         self.send_response(204)
@@ -131,63 +146,62 @@ class Handler(SimpleHTTPRequestHandler):
             qs = parse_qs(urlparse(self.path).query)
             since = int(qs.get('since', ['0'])[0])
             me = qs.get('id', [''])[0]
+            room = get_room(qs.get('mode', ['ffa'])[0])
             with lock:
-                cleanup()
-                new_events = [e for e in events if e['eid'] > since][-60:]
-                last_eid = events[-1]['eid'] if events else since
-                others = {k: v for k, v in players.items() if k != me}
+                cleanup(room)
+                new_events = [e for e in room['events'] if e['eid'] > since][-60:]
+                last_eid = room['events'][-1]['eid'] if room['events'] else since
+                others = {k: v for k, v in room['players'].items() if k != me}
                 self._send_json({'players': others, 'now': time.time(),
                                  'events': new_events, 'lastEvent': last_eid,
-                                 'mannequins': mannequins})
+                                 'mannequins': room['mannequins'], 'mode': room['mode']})
             return
         return super().do_GET()
 
     def do_POST(self):
-        global next_event_id
         path = urlparse(self.path).path
         data = self._read_json()
+        mode = '1v1' if str(data.get('mode', '')) == '1v1' else 'ffa'
+        room = get_room(mode)
 
         if path == '/join':
-            global gameMode
             name = str(data.get('name', 'Игрок'))[:20] or 'Игрок'
             key = str(data.get('key', ''))[:40]
-            req_mode = str(data.get('mode', '1v1'))
             pid = str(int(time.time() * 1000)) + str(os.getpid())[-3:]
-            spawns = [(0, -10), (0, 10), (-10, 0), (10, 0), (-10, -10), (10, 10)]
+            spawns = [(0, -14), (0, 14)] if mode == '1v1' else [(0, -10), (0, 10), (-10, 0), (10, 0)]
             with lock:
-                # удаляем старую запись того же клиента (иначе появляются «клоны»)
+                cleanup(room)
                 if key:
-                    for old_id in [k for k, p in players.items() if p.get('key') == key]:
-                        del players[old_id]
-                if not players:
-                    gameMode = 'ffa' if req_mode == 'ffa' else '1v1'
-                if gameMode == '1v1' and len(players) >= 2:
-                    self._send_json({'error': 'full', 'mode': gameMode})
+                    for old_id in [k for k, p in room['players'].items() if p.get('key') == key]:
+                        del room['players'][old_id]
+                if mode == '1v1' and len(room['players']) >= 2:
+                    self._send_json({'error': 'full', 'mode': mode})
                     return
-                n = len(players)
+                n = len(room['players'])
                 sx, sz = spawns[n % len(spawns)]
-                players[pid] = {
+                room['players'][pid] = {
                     'x': sx, 'y': 0, 'z': sz, 'face': 0, 'pitch': 0,
                     'name': name, 'key': key, 't': time.time(), 'moving': False,
                     'hp': 100, 'dead': False, 'score': 0
                 }
-            self._send_json({'id': pid, 'x': sx, 'z': sz, 'mode': gameMode})
+            self._send_json({'id': pid, 'x': sx, 'z': sz, 'mode': mode})
             return
 
         if path == '/pos':
-            self._apply_update(data)
+            self._apply_update(data, room)
             self._send_json({'ok': True})
             return
 
         if path == '/update':
-            result = self._apply_update(data)
+            result = self._apply_update(data, room)
             self._send_json(result)
             return
 
         if path == '/leave':
             pid = str(data.get('id', ''))
             with lock:
-                players.pop(pid, None)
+                rooms['1v1']['players'].pop(pid, None)
+                rooms['ffa']['players'].pop(pid, None)
             self._send_json({'ok': True})
             return
 
@@ -196,7 +210,7 @@ class Handler(SimpleHTTPRequestHandler):
     def log_message(self, format, *args):
         try:
             msg = str(args[0]) if args else ''
-            if '/update' in msg or '/state' in msg:
+            if '/update' in msg or '/state' in msg or '/pos' in msg:
                 return
         except Exception:
             pass
