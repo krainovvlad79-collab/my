@@ -17,11 +17,11 @@ def make_mannequins(mode):
             {'x': 10,  'z': 0, 'y': 0, 'hp': 100, 'alive': True, 'respawnAt': 0},
         ]
     return [
-        {'x': 0,   'z': -22, 'y': 0, 'hp': 100, 'alive': True, 'respawnAt': 0},
-        {'x': 0,   'z': 22,  'y': 0, 'hp': 100, 'alive': True, 'respawnAt': 0},
-        {'x': -22, 'z': 0,   'y': 0, 'hp': 100, 'alive': True, 'respawnAt': 0},
-        {'x': 22,  'z': 0,   'y': 0, 'hp': 100, 'alive': True, 'respawnAt': 0},
-        {'x': 0,   'z': 0,   'y': 2, 'hp': 100, 'alive': True, 'respawnAt': 0},
+        {'x': 30,  'z': 32,  'y': 0, 'hp': 100, 'alive': True, 'respawnAt': 0},
+        {'x': -30, 'z': -30, 'y': 0, 'hp': 100, 'alive': True, 'respawnAt': 0},
+        {'x': 0,   'z': 8,   'y': 0, 'hp': 100, 'alive': True, 'respawnAt': 0},
+        {'x': 16,  'z': -4,  'y': 0, 'hp': 100, 'alive': True, 'respawnAt': 0},
+        {'x': 24,  'z': -24, 'y': 0, 'hp': 100, 'alive': True, 'respawnAt': 0},
     ]
 
 
@@ -170,9 +170,9 @@ class Handler(SimpleHTTPRequestHandler):
             pid = str(int(time.time() * 1000)) + str(os.getpid())[-3:]
             spawns = (
                 [(0, -14), (0, 14)] if mode == '1v1' else
-                [(0, -10), (0, 10), (-10, 0), (10, 0),
-                 (-10, -10), (10, 10), (-10, 10), (10, -10),
-                 (-30, 0), (30, 0), (0, -30), (0, 30)]
+                [(-40, 16), (-36, -12), (-36, 36), (-32, -36),
+                 (-20, 4), (-16, 24), (-4, -40), (-4, 40),
+                 (0, 8), (16, -4), (24, -24), (28, 12)]
             )
             with lock:
                 cleanup(room)
@@ -190,8 +190,10 @@ class Handler(SimpleHTTPRequestHandler):
                     if d > best_d:
                         best_d, best = d, sp
                 sx, sz = best
+                import math
                 room['players'][pid] = {
-                    'x': sx, 'y': 0, 'z': sz, 'face': 0, 'pitch': 0,
+                    'x': sx, 'y': 0, 'z': sz,
+                    'face': math.atan2(-sx, -sz), 'pitch': 0,
                     'name': name, 'key': key, 't': time.time(), 'moving': False,
                     'hp': 100, 'dead': False, 'score': 0
                 }
