@@ -233,7 +233,10 @@
         return;
       }
       net.id = d.id; net.online = true;
-      if(d.mode) net.mode = d.mode;
+      if(d.mode && d.mode !== net.mode){
+        net.mode = d.mode;
+        buildMap(net.mode); // всегда подгоняем карту под режим сервера
+      }
       if(typeof d.x === 'number' && typeof d.z === 'number'){
         player.x = d.x; player.z = d.z; player.y = 0;
         camTarget[0] = d.x; camTarget[2] = d.z; camTarget[1] = 2.25;
