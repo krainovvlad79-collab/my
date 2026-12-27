@@ -64,6 +64,7 @@
   .modeBtn:hover{filter:brightness(1.12);transform:translateY(-1px)}
   #btn1v1{background:linear-gradient(135deg,#c97a3a,#9a5528)}
   #btnFFA{background:linear-gradient(135deg,#2f6fd0,#1e4b96)}
+  #btnSpec{background:linear-gradient(135deg,#4b5563,#2b313a)}
   #mmStatus{margin-top:12px;font-size:14px;color:#fca5a5;min-height:18px}
   @media (pointer:coarse){
     #joy,#jumpBtn,#fireBtn{display:flex}
@@ -100,6 +101,7 @@
     <input id="nickInput" maxlength="20" placeholder="Твой ник">
     <button class="modeBtn" id="btn1v1">1 на 1 (Дуэль)</button>
     <button class="modeBtn" id="btnFFA">Каждый сам за себя</button>
+    <button class="modeBtn" id="btnSpec">Режим наблюдателя</button>
     <div id="mmStatus"></div>
   </div>
 </div>
@@ -286,7 +288,7 @@
               legL:0,legR:0,armL:0,armR:0, idle:0, squash:1, landPop:0};
 
   // --- Мультиплеер ---
-  var net = { id:null, name:'Игрок', mode:'1v1', others:{}, online:false, lastSend:0, lastPoll:0, polling:false, since:0, lastEid:0, hp:100, dead:false, deadUntil:0, queue:[] };
+  var net = { id:null, name:'Игрок', mode:'1v1', spectator:false, others:{}, online:false, lastSend:0, lastPoll:0, polling:false, since:0, lastEid:0, hp:100, dead:false, deadUntil:0, queue:[] };
   var started = false;
   var clientKey = '';
   try {
@@ -322,6 +324,7 @@
   }
 
   function startGame(mode){
+    net.spectator = (mode === 'spec');
     var ni = document.getElementById('nickInput');
     var nm = (ni && ni.value || '').trim().slice(0,20) || 'Игрок';
     net.name = nm;
@@ -329,22 +332,31 @@
     try{ localStorage.setItem('mp_name', nm); }catch(e){}
     document.getElementById('mainMenu').classList.add('hide');
     document.getElementById('mmStatus').textContent='';
-    buildMap(mode);
-    mannequins = (mode === '1v1')
+    var mapMode = (mode === '1v1') ? '1v1' : 'ffa';
+    net.mode = mapMode;
+    buildMap(mapMode);
+    mannequins = (mapMode === '1v1')
       ? [{x:-14,z:0,y:0,hp:100,alive:true,respawnAt:0},{x:14,z:0,y:0,hp:100,alive:true,respawnAt:0}]
       : [{x:0,z:-22,y:0,hp:100,alive:true,respawnAt:0},{x:0,z:22,y:0,hp:100,alive:true,respawnAt:0},
          {x:-22,z:0,y:0,hp:100,alive:true,respawnAt:0},{x:22,z:0,y:0,hp:100,alive:true,respawnAt:0},
          {x:0,z:0,y:2,hp:100,alive:true,respawnAt:0}];
     net.hp=100; net.dead=false; net.others={}; net.deathPos=null;
-    player.x=0; player.z=(mode==='1v1'?-14:-10); player.y=0; player.vx=player.vy=player.vz=0;
+    player.x=0; player.z=(mapMode==='1v1'?-14:-10); player.y=net.spectator?6:0; player.vx=player.vy=player.vz=0;
     camTarget[0]=0; camTarget[2]=player.z;
     started = true;
-    netJoin();
+    if(net.spectator){
+      net.online=false;
+      document.getElementById('hpBox').style.display='none';
+    } else {
+      document.getElementById('hpBox').style.display='block';
+      netJoin();
+    }
   }
   document.getElementById('btn1v1').addEventListener('click', function(){ startGame('1v1'); });
   document.getElementById('btnFFA').addEventListener('click', function(){ startGame('ffa'); });
+  document.getElementById('btnSpec').addEventListener('click', function(){ startGame('spec'); });
   document.getElementById('btnToMain').addEventListener('click', function(){
-    sendLeave(); closeMenu(); started=false; net.id=null; net.others={};
+    sendLeave(); closeMenu(); started=false; net.id=null; net.others={}; net.spectator=false;
     document.getElementById('mainMenu').classList.remove('hide');
   });
   function netSend(action){ if(action) net.queue.push(action); }
@@ -454,6 +466,7 @@
     if(c==='KeyD' || k==='d' || k==='в' || c==='ArrowRight') { keys.right=down; e.preventDefault(); }
     if(c==='Space' || k===' ') { keys.space=down; e.preventDefault(); }
     if(c==='ShiftLeft' || c==='ShiftRight') { keys.shift=down; }
+    if(c==='KeyC' || k==='с' || k==='c') { keys.downKey=down; }
     if((c==='KeyR' || k==='r' || k==='к') && down){ player.x=0; player.z=0; player.y=0; player.vx=player.vz=player.vy=0; }
     if(c==='Escape' && down){ toggleMenu(); }
   }
@@ -743,6 +756,19 @@
   var WALK_SPEED=3.6, RUN_SPEED=7.5, GRAV=26, JUMP=12;
   function update(dt){
     if(!started) return;
+    if(net.spectator){
+      var ix=((keys.right)?1:0)-((keys.left)?1:0)+joyVec.x;
+      var iz=((keys.up)?1:0)-((keys.down)?1:0)+joyVec.y;
+      var spd=(keys.shift?16:8);
+      var fX=-Math.sin(yaw), fZ=-Math.cos(yaw), rX=Math.cos(yaw), rZ=-Math.sin(yaw);
+      player.x += (rX*ix+fX*iz)*spd*dt;
+      player.z += (rZ*ix+fZ*iz)*spd*dt;
+      player.y += ((keys.space||jumpHeld)?1:0)*spd*dt - ((keys.downKey)?1:0)*spd*dt;
+      player.x=Math.max(-MAP_SIZE+1,Math.min(MAP_SIZE-1,player.x));
+      player.z=Math.max(-MAP_SIZE+1,Math.min(MAP_SIZE-1,player.z));
+      player.y=Math.max(0.5,Math.min(24,player.y));
+      return;
+    }
     var wasGrounded = player.grounded;
     if(net.dead){
       if(performance.now() >= net.deadUntil){
@@ -1305,7 +1331,7 @@
       box(avatar, dp.x+0.25, dp.y+0.2, dp.z+0.9, 0.35,0.25,1.0, '#242c37', null); // нога
       box(avatar, dp.x-0.25, dp.y+0.2, dp.z-0.7, 0.35,0.25,1.0, '#242c37', null); // нога
       box(avatar, dp.x, dp.y+0.35, dp.z-0.6, 0.7,0.7,0.7, '#2b3036', null); // шлем
-    } else {
+    } else if(!net.spectator) {
       if(viewMode !== 'first') { addAvatar(avatar, player, '#2a6fdc'); addWeaponThird(avatar); }
       else { addWeaponFirst(avatar); }
     }
@@ -1477,7 +1503,8 @@
     // статус онлайна
     var onlineEl=document.getElementById('online');
     if(onlineEl){
-      if(net.id){ var n=Object.keys(net.others).length+1; onlineEl.textContent='Режим: '+(net.mode==='1v1'?'1 на 1':'Каждый сам за себя')+' · Игроков: '+n+' (ты: '+net.name+')'; }
+      if(net.spectator) onlineEl.textContent='Режим наблюдателя · WASD — полёт · Пробел/C — вверх/вниз';
+      else if(net.id){ var n=Object.keys(net.others).length+1; onlineEl.textContent='Режим: '+(net.mode==='1v1'?'1 на 1':'Каждый сам за себя')+' · Игроков: '+n+' (ты: '+net.name+')'; }
       else { onlineEl.textContent='Одиночная игра (запусти server.py для мультиплеера)'; }
     }
     var hpEl=document.getElementById('hpText');
