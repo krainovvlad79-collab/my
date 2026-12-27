@@ -123,28 +123,66 @@
 
   function buildMap(mode){
     MAP_SIZE = (mode === '1v1') ? 24 : 60;
-    GROUND_COLOR = (mode === '1v1') ? '#c9a87e' : '#4e825f';
-    GROUND_ALT   = (mode === '1v1') ? '#bfa074' : '#467857';
+    GROUND_COLOR = (mode === '1v1') ? '#b98a5f' : '#4e825f';
+    GROUND_ALT   = (mode === '1v1') ? '#ad7d54' : '#467857';
     PLATFORMS = [{cx:0, cz:0, sx:MAP_SIZE*2, sz:MAP_SIZE*2, top:0, bottom:-0.6, c:GROUND_COLOR, ground:true}];
     if(mode === '1v1') buildDuelArena();
     else buildSandstone();
   }
 
+  // Арена 1 на 1 в японском стиле (сёдзи, фонари, пагода, сакура)
   function buildDuelArena(){
-    function b(x,z,w,d,h,c,wall){ PLATFORMS.push({cx:x,cz:z,sx:w,sz:d,top:h,bottom:0,c:c,wall:!!wall}); }
-    var A='#a8764e', B='#956745', C='#b9895f', CR='#7d5330';
+    function b(x,z,w,d,h,c,wall,bottom){
+      PLATFORMS.push({cx:x,cz:z,sx:w,sz:d,top:h,bottom:(bottom==null?0:bottom),c:c,wall:!!wall});
+    }
+    var W='#d8c4a8', W2='#c9b192', WOOD='#5b3c2b', ROOF='#8a4b32',
+        SHOJI='#efe6d2', LAN='#e04a3a', SAK='#e6a7c2', D='#6b4a35';
     var M=MAP_SIZE;
-    // Периметр (сплошной, без просветов)
-    b(0,-M+4, M*2,8,10,A,true); b(0,M-4, M*2,8,10,B,true);
-    b(-M+4,0, 8,M*2-16,10,C,true); b(M-4,0, 8,M*2-16,10,A,true);
-    // Центральная стена с двумя проходами
-    b(-13,0, 10,3,4,B); b(13,0, 10,3,4,B);
-    // Две боковые улочки и укрытия (симметрично)
-    b(-8,-10, 3,3,1.8,CR); b(8,10, 3,3,1.8,CR);
-    b(8,-10, 3,3,1.8,CR);  b(-8,10, 3,3,1.8,CR);
-    b(0,-6, 4,2,1.2,C);    b(0,6, 4,2,1.2,C);
-    b(-16,-10, 4,4,3,A);   b(16,10, 4,4,3,A);
-    b(16,-10, 4,4,3,C);    b(-16,10, 4,4,3,C);
+    // Периметр: светлые стены с деревянной отделкой
+    b(0,-M+4, M*2,8,8,W,true); b(0,M-4, M*2,8,8,W2,true);
+    b(-M+4,0, 8,M*2-16,8,W2,true); b(M-4,0, 8,M*2-16,8,W,true);
+    b(0,-M+4, M*2,8,8.5,ROOF,true,8);
+    b(0, M-4, M*2,8,8.5,ROOF,true,8);
+    // Угловые постройки
+    b(-15,-15, 6,6,4.5,W); b( 15, 15, 6,6,5.5,W2);
+    b(-15,-15, 6.4,6.4,5.0,ROOF,false,4.5);
+    b( 15, 15, 6.4,6.4,6.0,ROOF,false,5.5);
+    // Пагода в дальнем углу
+    b( 15,-15, 4.5,4.5,3.0,W);
+    b( 15,-15, 5.5,5.5,3.6,ROOF,false,3.0);
+    b( 15,-15, 3.2,3.2,5.2,W,false,3.6);
+    b( 15,-15, 4.2,4.2,5.8,ROOF,false,5.2);
+    b( 15,-15, 2.0,2.0,7.2,W,false,5.8);
+    b( 15,-15, 3.0,3.0,7.8,ROOF,false,7.2);
+    // Сакура в другом углу
+    b(-15, 15, 0.6,0.6,3.2,WOOD);
+    b(-15, 15, 3.4,3.4,4.6,SAK,false,3.2);
+    b(-13.5,14, 2.4,2.4,4.0,SAK,false,3.0);
+    // Центральное здание с СЁДЗИ-ОКНОМ
+    b(-8,0, 8,2.4,5.0,W);
+    b( 8,0, 8,2.4,5.0,W);
+    b(-8,0, 8.4,2.8,5.4,ROOF,false,5.0);
+    b( 8,0, 8.4,2.8,5.4,ROOF,false,5.0);
+    b( 0,0, 8,2.4,1.2,W2);                       // подоконник
+    b( 0,0, 8,2.4,5.0,W,false,2.8);              // перемычка (окно 1.2..2.8)
+    b(-1.5,0, 0.16,2.4,2.8,WOOD,false,1.2);      // решётка окна
+    b( 1.5,0, 0.16,2.4,2.8,WOOD,false,1.2);
+    b( 0,0, 8,2.5,0.16,WOOD,false,2.72);
+    // Два столба по бокам + деревянная балка и красные фонарики
+    b(-11.5,0, 1.6,1.6,6.0,WOOD);
+    b( 11.5,0, 1.6,1.6,6.0,WOOD);
+    b( 0,0, 24,1.2,6.4,WOOD,false,6.0);          // верхняя балка
+    for(var lx=-9;lx<=9;lx+=3){
+      b(lx,0, 0.55,0.55,4.6,LAN,false,4.2);      // фонарь
+      b(lx,0, 0.55,0.55,0.12,WOOD,false,4.6);
+    }
+    // Маленькие стенки по бокам в центре карты
+    b(-15,-6, 4,1.2,1.4,W); b(-15, 6, 4,1.2,1.4,W);
+    b( 15,-6, 4,1.2,1.4,W); b( 15, 6, 4,1.2,1.4,W);
+    b(-9,-8, 3,1.2,1.2,W2); b( 9, 8, 3,1.2,1.2,W2);
+    b( 9,-8, 3,1.2,1.2,W2); b(-9, 8, 3,1.2,1.2,W2);
+    // Укрытия у спавнов
+    b(0,-8, 4,2,1.3,W); b(0,8, 4,2,1.3,W);
   }
 
   function buildSandstone(){
@@ -256,7 +294,7 @@
     document.getElementById('mmStatus').textContent='';
     buildMap(mode);
     mannequins = (mode === '1v1')
-      ? [{x:-10,z:0,y:0,hp:100,alive:true,respawnAt:0},{x:10,z:0,y:0,hp:100,alive:true,respawnAt:0}]
+      ? [{x:-14,z:0,y:0,hp:100,alive:true,respawnAt:0},{x:14,z:0,y:0,hp:100,alive:true,respawnAt:0}]
       : [{x:0,z:-22,y:0,hp:100,alive:true,respawnAt:0},{x:0,z:22,y:0,hp:100,alive:true,respawnAt:0},
          {x:-22,z:0,y:0,hp:100,alive:true,respawnAt:0},{x:22,z:0,y:0,hp:100,alive:true,respawnAt:0},
          {x:0,z:0,y:2,hp:100,alive:true,respawnAt:0}];
