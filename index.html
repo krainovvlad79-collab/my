@@ -448,11 +448,48 @@
       if(p.top<=maxTop+0.001 && p.top>h && overlaps(x,z,p)) h=p.top; }
     return h;
   }
+  function collisionPenetration(x,z,y){
+    var total=0;
+    for(var i=1;i<PLATFORMS.length;i++){
+      var p=PLATFORMS[i];
+      if(y >= p.top-0.08) continue;          // стоим сверху
+      if(y+2.6 <= p.bottom) continue;        // под блоком
+      var ox=(p.sx/2+HALF)-Math.abs(x-p.cx);
+      var oz=(p.sz/2+HALF)-Math.abs(z-p.cz);
+      if(ox>0 && oz>0) total += Math.min(ox,oz);
+    }
+    return total;
+  }
   function wouldCollide(x,z){
-    for(var i=1;i<PLATFORMS.length;i++){ var p=PLATFORMS[i];
-      if(p.wall) continue; // стены по краю обрабатываются границей карты
-      if(overlaps(x,z,p) && p.top>player.y+0.55 && p.bottom<player.y+1.7) return true; }
-    return false;
+    var oldPen = collisionPenetration(player.x,player.z,player.y);
+    var newPen = collisionPenetration(x,z,player.y);
+    // запрещаем только углубление в стену; выход из неё разрешён
+    return newPen > oldPen + 0.001;
+  }
+  function pushOutOfWalls(){
+    for(var iter=0;iter<4;iter++){
+      var moved=false;
+      for(var i=1;i<PLATFORMS.length;i++){
+        var p=PLATFORMS[i];
+        if(player.y >= p.top-0.08 || player.y+2.6 <= p.bottom) continue;
+        var ox=(p.sx/2+HALF)-Math.abs(player.x-p.cx);
+        var oz=(p.sz/2+HALF)-Math.abs(player.z-p.cz);
+        if(ox>0 && oz>0){
+          if(p.wall){
+            // периметр: всегда выталкиваем внутрь карты
+            if(Math.abs(p.cx)>=Math.abs(p.cz)){
+              player.x = p.cx>0 ? (p.cx-p.sx/2-HALF-0.05) : (p.cx+p.sx/2+HALF+0.05);
+            } else {
+              player.z = p.cz>0 ? (p.cz-p.sz/2-HALF-0.05) : (p.cz+p.sz/2+HALF+0.05);
+            }
+          } else if(ox<oz){ player.x += (player.x<p.cx ? -ox : ox); }
+          else            { player.z += (player.z<p.cz ? -oz : oz); }
+          player.vx*=0.2; player.vz*=0.2;
+          moved=true;
+        }
+      }
+      if(!moved) break;
+    }
   }
   function angleLerp(a,b,t){
     var d=b-a; while(d>Math.PI)d-=Math.PI*2; while(d<-Math.PI)d+=Math.PI*2;
@@ -499,6 +536,7 @@
     if(!wouldCollide(player.x,nz)) player.z=nz; else player.vz=0;
     player.x=Math.max(-MAP_SIZE+1.0,Math.min(MAP_SIZE-1.0,player.x));
     player.z=Math.max(-MAP_SIZE+1.0,Math.min(MAP_SIZE-1.0,player.z));
+    pushOutOfWalls();
 
     // Вертикаль: гравитация и приземление
     if(!player.grounded){
@@ -809,7 +847,16 @@
     }
     PLATFORMS.forEach(function(p){
       if(p.ground) return;
-      box(objects, p.cx,(p.top+p.bottom)/2,p.cz, p.sx,p.top-p.bottom,p.sz, p.c);
+      // Дробим крупные блоки на плитки <=8 для корректной сортировки глубины
+      var nx=Math.max(1,Math.ceil(p.sx/8)), nz=Math.max(1,Math.ceil(p.sz/8));
+      var tw=p.sx/nx, td=p.sz/nz;
+      for(var ix=0;ix<nx;ix++){
+        for(var iz=0;iz<nz;iz++){
+          var tx=p.cx-p.sx/2+tw*(ix+0.5);
+          var tz=p.cz-p.sz/2+td*(iz+0.5);
+          box(objects, tx,(p.top+p.bottom)/2,tz, tw,p.top-p.bottom,td, p.c);
+        }
+      }
     });
     // Манекены
     for(var mi=0;mi<mannequins.length;mi++){
@@ -956,7 +1003,7 @@
         ctx.beginPath();
         for(var k=0;k<d.pts.length;k++){ var p=d.pts[k]; k?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y); }
         ctx.closePath(); ctx.fillStyle=d.col; ctx.fill();
-        ctx.strokeStyle='rgba(0,0,0,0.15)'; ctx.lineWidth=1; ctx.stroke();
+        ctx.strokeStyle='rgba(0,0,0,0.06)'; ctx.lineWidth=1; ctx.stroke();
       }
     }
     function drawBoxes(list){
