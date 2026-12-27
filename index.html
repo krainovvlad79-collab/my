@@ -737,14 +737,11 @@
     if(net.spectator){
       var ix=((keys.right)?1:0)-((keys.left)?1:0)+joyVec.x;
       var iz=((keys.up)?1:0)-((keys.down)?1:0)+joyVec.y;
-      var spd=(keys.shift?16:8);
+      var spd=(keys.shift?30:14);
       var fX=-Math.sin(yaw), fZ=-Math.cos(yaw), rX=Math.cos(yaw), rZ=-Math.sin(yaw);
       player.x += (rX*ix+fX*iz)*spd*dt;
       player.z += (rZ*ix+fZ*iz)*spd*dt;
       player.y += ((keys.space||jumpHeld)?1:0)*spd*dt - ((keys.downKey)?1:0)*spd*dt;
-      player.x=Math.max(-MAP_SIZE+1,Math.min(MAP_SIZE-1,player.x));
-      player.z=Math.max(-MAP_SIZE+1,Math.min(MAP_SIZE-1,player.z));
-      player.y=Math.max(0.5,Math.min(24,player.y));
       return;
     }
     var wasGrounded = player.grounded;
