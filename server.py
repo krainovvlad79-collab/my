@@ -17,11 +17,11 @@ def make_mannequins(mode):
             {'x': 10,  'z': 0, 'y': 0, 'hp': 100, 'alive': True, 'respawnAt': 0},
         ]
     return [
-        {'x': 0,   'z': -22, 'y': 0, 'hp': 100, 'alive': True, 'respawnAt': 0},
-        {'x': 0,   'z': 22,  'y': 0, 'hp': 100, 'alive': True, 'respawnAt': 0},
-        {'x': -22, 'z': 0,   'y': 0, 'hp': 100, 'alive': True, 'respawnAt': 0},
-        {'x': 22,  'z': 0,   'y': 0, 'hp': 100, 'alive': True, 'respawnAt': 0},
-        {'x': 0,   'z': 0,   'y': 2, 'hp': 100, 'alive': True, 'respawnAt': 0},
+        {'x': 32,  'z': 32,  'y': 1.2, 'hp': 100, 'alive': True, 'respawnAt': 0},
+        {'x': -32, 'z': -32, 'y': 1.2, 'hp': 100, 'alive': True, 'respawnAt': 0},
+        {'x': 0,   'z': 0,   'y': 1.6, 'hp': 100, 'alive': True, 'respawnAt': 0},
+        {'x': -44, 'z': 44,  'y': 0,   'hp': 100, 'alive': True, 'respawnAt': 0},
+        {'x': 44,  'z': -44, 'y': 0,   'hp': 100, 'alive': True, 'respawnAt': 0},
     ]
 
 
@@ -170,9 +170,9 @@ class Handler(SimpleHTTPRequestHandler):
             pid = str(int(time.time() * 1000)) + str(os.getpid())[-3:]
             spawns = (
                 [(0, -14), (0, 14)] if mode == '1v1' else
-                [(0, -35), (10, 40), (-30, 35), (30, 35),
-                 (-40, -35), (30, -45), (-15, 0), (15, 0),
-                 (0, 20), (0, -20), (-30, 8), (30, 0)]
+                [(-44, 44), (44, -44), (-34, 44), (34, -44),
+                 (-44, 34), (44, -34), (0, -22), (0, 22),
+                 (-22, 0), (22, 0), (-20, -20), (20, 20)]
             )
             with lock:
                 cleanup(room)
