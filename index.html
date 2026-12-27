@@ -41,6 +41,22 @@
   .killmsg b{color:#7dd3fc}
   .killmsg .victim{color:#fca5a5}
   @keyframes killfade{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
+  #mainMenu{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:30;
+    background:linear-gradient(180deg,rgba(10,16,22,.55),rgba(28,22,16,.82));backdrop-filter:blur(2px)}
+  #mainMenu.hide{display:none}
+  #mmCard{width:min(420px,90vw);background:rgba(20,26,32,.9);border:1px solid rgba(255,255,255,.15);
+    border-radius:16px;padding:28px;text-align:center;color:#fff;box-shadow:0 16px 50px rgba(0,0,0,.5)}
+  #mmCard h1{font-size:38px;letter-spacing:5px;margin-bottom:6px;text-shadow:0 2px 8px #000}
+  #mmCard .sub{font-size:14px;opacity:.7;margin-bottom:20px}
+  #nickInput{width:100%;padding:12px 14px;font-size:16px;border-radius:8px;border:1px solid rgba(255,255,255,.25);
+    background:rgba(0,0,0,.35);color:#fff;box-sizing:border-box;margin-bottom:16px;outline:none}
+  #nickInput:focus{border-color:#7dd3fc}
+  .modeBtn{display:block;width:100%;margin:10px 0;padding:16px;font-size:18px;font-weight:700;border:0;border-radius:10px;
+    cursor:pointer;color:#fff;transition:transform .1s,filter .1s}
+  .modeBtn:hover{filter:brightness(1.12);transform:translateY(-1px)}
+  #btn1v1{background:linear-gradient(135deg,#c97a3a,#9a5528)}
+  #btnFFA{background:linear-gradient(135deg,#2f6fd0,#1e4b96)}
+  #mmStatus{margin-top:12px;font-size:14px;color:#fca5a5;min-height:18px}
   @media (pointer:coarse){
     #joy,#jumpBtn,#fireBtn{display:flex}
     #menuBtn{display:block}
@@ -59,8 +75,19 @@
 <div id="menu">
   <div id="menuCard">
     <h2>Меню</h2>
-    <button id="mode1">Продолжить (1-е лицо)</button>
+    <button id="mode1">Продолжить</button>
+    <button id="btnToMain">В главное меню</button>
     <p>Esc — закрыть меню</p>
+  </div>
+</div>
+<div id="mainMenu">
+  <div id="mmCard">
+    <h1>СЕНДСТОУН</h1>
+    <div class="sub">Выбери режим игры</div>
+    <input id="nickInput" maxlength="20" placeholder="Твой ник">
+    <button class="modeBtn" id="btn1v1">1 на 1 (Дуэль)</button>
+    <button class="modeBtn" id="btnFFA">Каждый сам за себя</button>
+    <div id="mmStatus"></div>
   </div>
 </div>
 <div id="joy"><div id="joyKnob"></div></div>
@@ -156,33 +183,63 @@
               legL:0,legR:0,armL:0,armR:0, idle:0, squash:1, landPop:0};
 
   // --- Мультиплеер ---
-  var net = { id:null, name:'Игрок', others:{}, online:false, lastSend:0, lastPoll:0, polling:false, since:0, lastEid:0, hp:100, dead:false, deadUntil:0, queue:[] };
+  var net = { id:null, name:'Игрок', mode:'1v1', others:{}, online:false, lastSend:0, lastPoll:0, polling:false, since:0, lastEid:0, hp:100, dead:false, deadUntil:0, queue:[] };
+  var started = false;
   var clientKey = '';
   try {
     clientKey = localStorage.getItem('mp_key') || '';
     if(!clientKey){ clientKey = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('mp_key', clientKey); }
-    var savedName = localStorage.getItem('mp_name');
-    var nm = prompt('Твой ник для мультиплеера:', savedName || 'Игрок');
-    if(nm && nm.trim()) net.name = nm.trim().slice(0,20);
-    localStorage.setItem('mp_name', net.name);
+    var savedName = localStorage.getItem('mp_name') || 'Игрок';
+    document.getElementById('nickInput').value = savedName;
+    net.name = savedName;
   } catch(e) { clientKey = Math.random().toString(36).slice(2); }
 
   async function netJoin(){
+    if(!started) return;
     try{
-      var r = await fetch('/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:net.name, key:clientKey})});
+      var r = await fetch('/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:net.name, key:clientKey, mode:net.mode})});
       if(!r.ok) throw new Error('join failed');
       var d = await r.json();
+      if(d.error==='full'){
+        started=false; net.id=null;
+        document.getElementById('mainMenu').classList.remove('hide');
+        document.getElementById('mmStatus').textContent='В режиме 1 на 1 уже 2 игрока';
+        return;
+      }
       net.id = d.id; net.online = true;
+      if(d.mode) net.mode = d.mode;
       if(typeof d.x === 'number' && typeof d.z === 'number'){
         player.x = d.x; player.z = d.z; player.y = 0;
         camTarget[0] = d.x; camTarget[2] = d.z; camTarget[1] = 2.25;
       }
-    }catch(e){ net.online=false; net.id=null; setTimeout(netJoin, 2000); }
+    }catch(e){ net.online=false; net.id=null; if(started) setTimeout(netJoin, 2000); }
   }
+
+  function startGame(mode){
+    var ni = document.getElementById('nickInput');
+    var nm = (ni && ni.value || '').trim().slice(0,20) || 'Игрок';
+    net.name = nm;
+    net.mode = mode;
+    try{ localStorage.setItem('mp_name', nm); }catch(e){}
+    document.getElementById('mainMenu').classList.add('hide');
+    document.getElementById('mmStatus').textContent='';
+    net.hp=100; net.dead=false; net.others={}; net.deathPos=null;
+    player.x=0; player.z=-10; player.y=0; player.vx=player.vy=player.vz=0;
+    camTarget[0]=0; camTarget[2]=-10;
+    started = true;
+    netJoin();
+  }
+  document.getElementById('btn1v1').addEventListener('click', function(){ startGame('1v1'); });
+  document.getElementById('btnFFA').addEventListener('click', function(){ startGame('ffa'); });
+  document.getElementById('btnToMain').addEventListener('click', function(){
+    sendLeave(); closeMenu(); started=false; net.id=null; net.others={};
+    document.getElementById('mainMenu').classList.remove('hide');
+  });
   function netSend(action){ if(action) net.queue.push(action); }
 
   // Отправка позиции (не ждём ответа — минимум задержки)
   function netPost(){
+    if(!started) return;
     if(!net.id){ netJoin(); return; }
     if(net.queue.length>16) net.queue.splice(0, net.queue.length-16);
     var payload = {
@@ -196,7 +253,7 @@
 
   // Получение состояния игроков (отдельный цикл)
   function netPoll(){
-    if(!net.id || net.polling) return;
+    if(!started || !net.id || net.polling) return;
     net.polling=true;
     fetch('/state?id='+encodeURIComponent(net.id)+'&since='+net.since)
       .then(function(r){ if(!r.ok) throw new Error('state failed'); return r.json(); })
@@ -545,6 +602,7 @@
   }
   var WALK_SPEED=3.6, RUN_SPEED=7.5, GRAV=26, JUMP=12;
   function update(dt){
+    if(!started) return;
     var wasGrounded = player.grounded;
     if(net.dead){
       if(performance.now() >= net.deadUntil){
@@ -1261,7 +1319,7 @@
     // статус онлайна
     var onlineEl=document.getElementById('online');
     if(onlineEl){
-      if(net.id){ var n=Object.keys(net.others).length+1; onlineEl.textContent='Онлайн: '+n+' (ты: '+net.name+')'; }
+      if(net.id){ var n=Object.keys(net.others).length+1; onlineEl.textContent='Режим: '+(net.mode==='1v1'?'1 на 1':'Каждый сам за себя')+' · Игроков: '+n+' (ты: '+net.name+')'; }
       else { onlineEl.textContent='Одиночная игра (запусти server.py для мультиплеера)'; }
     }
     var hpEl=document.getElementById('hpText');

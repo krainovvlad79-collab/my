@@ -22,6 +22,7 @@ def make_mannequins():
     ]
 
 mannequins = make_mannequins()
+gameMode = '1v1'
 
 
 def cleanup():
@@ -147,8 +148,10 @@ class Handler(SimpleHTTPRequestHandler):
         data = self._read_json()
 
         if path == '/join':
+            global gameMode
             name = str(data.get('name', 'Игрок'))[:20] or 'Игрок'
             key = str(data.get('key', ''))[:40]
+            req_mode = str(data.get('mode', '1v1'))
             pid = str(int(time.time() * 1000)) + str(os.getpid())[-3:]
             spawns = [(0, -10), (0, 10), (-10, 0), (10, 0), (-10, -10), (10, 10)]
             with lock:
@@ -156,6 +159,11 @@ class Handler(SimpleHTTPRequestHandler):
                 if key:
                     for old_id in [k for k, p in players.items() if p.get('key') == key]:
                         del players[old_id]
+                if not players:
+                    gameMode = 'ffa' if req_mode == 'ffa' else '1v1'
+                if gameMode == '1v1' and len(players) >= 2:
+                    self._send_json({'error': 'full', 'mode': gameMode})
+                    return
                 n = len(players)
                 sx, sz = spawns[n % len(spawns)]
                 players[pid] = {
@@ -163,7 +171,7 @@ class Handler(SimpleHTTPRequestHandler):
                     'name': name, 'key': key, 't': time.time(), 'moving': False,
                     'hp': 100, 'dead': False, 'score': 0
                 }
-            self._send_json({'id': pid, 'x': sx, 'z': sz})
+            self._send_json({'id': pid, 'x': sx, 'z': sz, 'mode': gameMode})
             return
 
         if path == '/pos':
