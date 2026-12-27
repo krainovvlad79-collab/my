@@ -343,9 +343,10 @@
     buildMap(mapMode);
     mannequins = (mapMode === '1v1')
       ? [{x:-14,z:0,y:0,hp:100,alive:true,respawnAt:0},{x:14,z:0,y:0,hp:100,alive:true,respawnAt:0}]
-      : [{x:0,z:-22,y:0,hp:100,alive:true,respawnAt:0},{x:0,z:22,y:0,hp:100,alive:true,respawnAt:0},
-         {x:-22,z:0,y:0,hp:100,alive:true,respawnAt:0},{x:22,z:0,y:0,hp:100,alive:true,respawnAt:0},
-         {x:0,z:0,y:2,hp:100,alive:true,respawnAt:0}];
+      : [{x:19,z:27,y:0,hp:100,alive:true,respawnAt:0},   // A плент
+         {x:-35,z:-43,y:0,hp:100,alive:true,respawnAt:0}, // B плент
+         {x:-42,z:48,y:0,hp:100,alive:true,respawnAt:0},  // ТР спавн
+         {x:38,z:-48,y:0,hp:100,alive:true,respawnAt:0}]; // СТ спавн
     net.hp=100; net.dead=false; net.others={}; net.deathPos=null;
     player.x=0; player.z=(mapMode==='1v1'?-14:-10); player.y=net.spectator?6:0; player.vx=player.vy=player.vz=0;
     camTarget[0]=0; camTarget[2]=player.z;
