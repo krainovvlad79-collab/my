@@ -563,6 +563,22 @@
     player.x=Math.max(-MAP_SIZE+1.0,Math.min(MAP_SIZE-1.0,player.x));
     player.z=Math.max(-MAP_SIZE+1.0,Math.min(MAP_SIZE-1.0,player.z));
     pushOutOfWalls();
+    // не даём игрокам заходить друг в друга (иначе камера оказывается внутри тела)
+    for(var oid in net.others){
+      var op=net.others[oid];
+      if(!op || op.dead) continue;
+      var ox2=op._x==null?op.x:op._x, oz2=op._z==null?op.z:op._z;
+      var oy2=op._y==null?op.y:op._y;
+      if(Math.abs(oy2-player.y)>2) continue;
+      var dxp=player.x-ox2, dzp=player.z-oz2;
+      var dp=Math.hypot(dxp,dzp);
+      if(dp<1.1){
+        if(dp<0.001){ dxp=1; dzp=0; dp=1; }
+        var push=(1.1-dp)*0.6;
+        player.x+=dxp/dp*push; player.z+=dzp/dp*push;
+      }
+    }
+    pushOutOfWalls();
 
     // Вертикаль: гравитация и приземление
     if(!player.grounded){
@@ -915,8 +931,12 @@
       rp._idle = (rp._idle||0) + DT;
       rp._phase = (rp._phase||0) + (rp.moving?DT*8:0);
       var actor = {x:rp._x,y:rp._y,z:rp._z,face:rp._face,phase:rp._phase,idle:rp._idle,legL:rp.moving?Math.sin(rp._phase)*0.8:Math.sin(rp._idle*1.6)*0.03,legR:rp.moving?-Math.sin(rp._phase)*0.8:-Math.sin(rp._idle*1.6)*0.03,armL:rp.moving?-Math.sin(rp._phase)*0.9:Math.sin(rp._idle*2.0)*0.08,armR:rp.moving?Math.sin(rp._phase)*0.9:-Math.sin(rp._idle*2.0)*0.08,grounded:true,squash:1,moving:rp.moving,vx:0,vz:0};
-      addAvatar(avatar, actor, '#d9534f');
-      addWeaponActor(avatar, actor);
+      // не рисуем тело вплотную к камере (иначе видоискатель заполняет рука/голова)
+      var cdist=Math.hypot(actor.x-cam[0], actor.y+1.4-cam[1], actor.z-cam[2]);
+      if(cdist>0.75){
+        addAvatar(avatar, actor, '#d9534f');
+        addWeaponActor(avatar, actor);
+      }
     }
     // оружие (M4A1-стиль, упрощённо) — для любого персонажа
     function addWeaponActor(list, actor){
