@@ -10,7 +10,7 @@ players = {}
 events = []  # {id, type, ...}
 next_event_id = 1
 lock = threading.Lock()
-STALE = 10  # seconds
+STALE = 4  # seconds
 
 def make_mannequins():
     return [
@@ -146,14 +146,19 @@ class Handler(SimpleHTTPRequestHandler):
 
         if path == '/join':
             name = str(data.get('name', 'Игрок'))[:20] or 'Игрок'
+            key = str(data.get('key', ''))[:40]
             pid = str(int(time.time() * 1000)) + str(os.getpid())[-3:]
             spawns = [(0, -10), (0, 10), (-10, 0), (10, 0), (-10, -10), (10, 10)]
             with lock:
+                # удаляем старую запись того же клиента (иначе появляются «клоны»)
+                if key:
+                    for old_id in [k for k, p in players.items() if p.get('key') == key]:
+                        del players[old_id]
                 n = len(players)
                 sx, sz = spawns[n % len(spawns)]
                 players[pid] = {
                     'x': sx, 'y': 0, 'z': sz, 'face': 0, 'pitch': 0,
-                    'name': name, 't': time.time(), 'moving': False,
+                    'name': name, 'key': key, 't': time.time(), 'moving': False,
                     'hp': 100, 'dead': False, 'score': 0
                 }
             self._send_json({'id': pid, 'x': sx, 'z': sz})

@@ -153,16 +153,19 @@
 
   // --- Мультиплеер ---
   var net = { id:null, name:'Игрок', others:{}, online:false, lastSend:0, lastPoll:0, polling:false, since:0, lastEid:0, hp:100, dead:false, deadUntil:0, queue:[] };
+  var clientKey = '';
   try {
+    clientKey = localStorage.getItem('mp_key') || '';
+    if(!clientKey){ clientKey = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('mp_key', clientKey); }
     var savedName = localStorage.getItem('mp_name');
     var nm = prompt('Твой ник для мультиплеера:', savedName || 'Игрок');
     if(nm && nm.trim()) net.name = nm.trim().slice(0,20);
     localStorage.setItem('mp_name', net.name);
-  } catch(e) {}
+  } catch(e) { clientKey = Math.random().toString(36).slice(2); }
 
   async function netJoin(){
     try{
-      var r = await fetch('/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:net.name})});
+      var r = await fetch('/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:net.name, key:clientKey})});
       if(!r.ok) throw new Error('join failed');
       var d = await r.json();
       net.id = d.id; net.online = true;
@@ -201,10 +204,14 @@
           if(old){
             p._x=old._x; p._y=old._y; p._z=old._z;
             p._face=old._face; p._idle=old._idle; p._phase=old._phase;
-            var dt=Math.max(0.02,(now-(old._recvAt||now))/1000);
-            p._vx=Math.max(-14,Math.min(14,(p.x-old._tx)/dt));
-            p._vy=Math.max(-14,Math.min(14,(p.y-old._ty)/dt));
-            p._vz=Math.max(-14,Math.min(14,(p.z-old._tz)/dt));
+            var dt=(now-(old._recvAt||now))/1000;
+            if(dt>0.4){ p._vx=p._vy=p._vz=0; }
+            else {
+              dt=Math.max(0.02,dt);
+              p._vx=Math.max(-10,Math.min(10,(p.x-old._tx)/dt));
+              p._vy=Math.max(-10,Math.min(10,(p.y-old._ty)/dt));
+              p._vz=Math.max(-10,Math.min(10,(p.z-old._tz)/dt));
+            }
           } else {
             p._x=p.x; p._y=p.y; p._z=p.z; p._vx=p._vy=p._vz=0;
           }
@@ -242,10 +249,13 @@
       }
     }
   }
-  window.addEventListener('beforeunload', function(){
+  function sendLeave(){
     if(!net.id) return;
     try{ navigator.sendBeacon('/leave', JSON.stringify({id:net.id})); }catch(e){}
-  });
+    net.id=null;
+  }
+  window.addEventListener('beforeunload', sendLeave);
+  window.addEventListener('pagehide', sendLeave);
   netJoin();
 
   // --- Управление: клавиатура (любая раскладка) ---
@@ -955,7 +965,7 @@
       var rp = net.others[id];
       if(rp.dead) continue;
       var k = Math.min(1, DT*16);
-      var age = Math.min(0.22, Math.max(0, (performance.now()-(rp._recvAt||performance.now()))/1000));
+      var age = Math.min(0.15, Math.max(0, (performance.now()-(rp._recvAt||performance.now()))/1000));
       var aimX = (rp._tx==null ? rp.x : rp._tx) + (rp._vx||0)*age;
       var aimY = (rp._ty==null ? rp.y : rp._ty) + (rp._vy||0)*age;
       var aimZ = (rp._tz==null ? rp.z : rp._tz) + (rp._vz||0)*age;
