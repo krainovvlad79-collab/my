@@ -168,7 +168,12 @@ class Handler(SimpleHTTPRequestHandler):
             name = str(data.get('name', 'Игрок'))[:20] or 'Игрок'
             key = str(data.get('key', ''))[:40]
             pid = str(int(time.time() * 1000)) + str(os.getpid())[-3:]
-            spawns = [(0, -14), (0, 14)] if mode == '1v1' else [(0, -10), (0, 10), (-10, 0), (10, 0)]
+            spawns = (
+                [(0, -14), (0, 14)] if mode == '1v1' else
+                [(0, -10), (0, 10), (-10, 0), (10, 0),
+                 (-10, -10), (10, 10), (-10, 10), (10, -10),
+                 (-30, 0), (30, 0), (0, -30), (0, 30)]
+            )
             with lock:
                 cleanup(room)
                 if key:
@@ -177,8 +182,14 @@ class Handler(SimpleHTTPRequestHandler):
                 if mode == '1v1' and len(room['players']) >= 2:
                     self._send_json({'error': 'full', 'mode': mode})
                     return
-                n = len(room['players'])
-                sx, sz = spawns[n % len(spawns)]
+                # выбираем спавн подальше от остальных игроков
+                best, best_d = spawns[0], -1
+                for sp in spawns:
+                    d = min([(sp[0]-p['x'])**2 + (sp[1]-p['z'])**2
+                             for p in room['players'].values()] or [10**9])
+                    if d > best_d:
+                        best_d, best = d, sp
+                sx, sz = best
                 room['players'][pid] = {
                     'x': sx, 'y': 0, 'z': sz, 'face': 0, 'pitch': 0,
                     'name': name, 'key': key, 't': time.time(), 'moving': False,
