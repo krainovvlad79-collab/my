@@ -547,6 +547,20 @@
       b.x+=b.vx*dt; b.y+=b.vy*dt; b.z+=b.vz*dt;
       b.life-=dt;
       var hit=false;
+      // Сначала проверяем стены/здания — пуля не проходит сквозь них
+      for(var pi=1;pi<PLATFORMS.length && !hit;pi++){
+        var pl=PLATFORMS[pi];
+        var pbox={minX:pl.cx-pl.sx/2, maxX:pl.cx+pl.sx/2,
+                  minY:pl.bottom, maxY:pl.top,
+                  minZ:pl.cz-pl.sz/2, maxZ:pl.cz+pl.sz/2};
+        for(var tw=0;tw<=1;tw+=0.25){
+          var wx=prev.x+(b.x-prev.x)*tw, wy=prev.y+(b.y-prev.y)*tw, wz=prev.z+(b.z-prev.z)*tw;
+          if(hitAABB(wx,wy,wz,pbox)){
+            hitTexts.push({x:wx, y:wy+0.15, z:wz, text:'', life:0.12, spark:true});
+            hit=true; break;
+          }
+        }
+      }
       for(var mi=0;mi<mannequins.length && !hit;mi++){
         var m=mannequins[mi]; if(!m.alive) continue;
         // проверяем несколько точек на отрезке
@@ -607,8 +621,20 @@
     // чужие пули
     for(var i=remoteShots.length-1;i>=0;i--){
       var rb=remoteShots[i];
+      var rprev={x:rb.x,y:rb.y,z:rb.z};
       rb.x+=rb.vx*dt; rb.y+=rb.vy*dt; rb.z+=rb.vz*dt; rb.life-=dt;
-      if(rb.life<=0) remoteShots.splice(i,1);
+      var rwall=false;
+      for(var pi=1;pi<PLATFORMS.length && !rwall;pi++){
+        var pl=PLATFORMS[pi];
+        var rbox={minX:pl.cx-pl.sx/2,maxX:pl.cx+pl.sx/2,minY:pl.bottom,maxY:pl.top,minZ:pl.cz-pl.sz/2,maxZ:pl.cz+pl.sz/2};
+        for(var tw=0;tw<=1;tw+=0.25){
+          if(hitAABB(rprev.x+(rb.x-rprev.x)*tw, rprev.y+(rb.y-rprev.y)*tw, rprev.z+(rb.z-rprev.z)*tw, rbox)){
+            rwall=true; break;
+          }
+        }
+      }
+      if(rwall) hitTexts.push({x:rb.x,y:rb.y+0.15,z:rb.z,text:'',life:0.12,spark:true});
+      if(rwall || rb.life<=0) remoteShots.splice(i,1);
     }
     // респавн игрока обрабатывается выше
     // респавн манекенов (локально, если нет сервера)
@@ -967,11 +993,15 @@
       var label = m.alive ? ('Манекен '+m.hp+'/100') : 'Манекен (0/100)';
       drawTag([m.x, m.y+3.6, m.z], label, m.alive?'rgba(70,70,70,0.8)':'rgba(120,30,30,0.8)');
     }
-    // тексты урона
+    // тексты урона и искры
     for(var hi=0;hi<hitTexts.length;hi++){
       var ht=hitTexts[hi];
       var pht=proj([ht.x,ht.y,ht.z]);
-      if(pht){
+      if(!pht) continue;
+      if(ht.spark){
+        ctx.fillStyle='rgba(255,220,100,0.95)';
+        ctx.beginPath(); ctx.arc(pht.x, pht.y, 4, 0, Math.PI*2); ctx.fill();
+      } else {
         ctx.font='bold 18px system-ui,sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
         ctx.fillStyle='rgba(255,70,70,0.95)';
         ctx.fillText(ht.text, pht.x, pht.y);
