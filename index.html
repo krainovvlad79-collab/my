@@ -7,7 +7,7 @@
 <style>
   *{margin:0;padding:0;box-sizing:border-box}
   html,body{width:100%;height:100%;overflow:hidden;background:#87CEEB;font-family:system-ui,sans-serif;touch-action:none}
-  canvas{position:absolute;inset:0;display:block;cursor:grab}
+  canvas{position:absolute;inset:0;display:block;cursor:grab;touch-action:none}
   canvas:active{cursor:grabbing}
   #hud{position:absolute;top:16px;left:16px;color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.7);pointer-events:none;user-select:none}
   #hud h1{font-size:22px;margin-bottom:6px}
@@ -565,30 +565,58 @@
   }
 
   // --- Управление: сенсорный джойстик и кнопки ---
+  var IS_TOUCH = ('ontouchstart' in window) || (navigator.maxTouchPoints||0) > 0;
   var joyVec={x:0,y:0}, jumpHeld=false, fireHeld=false, touchSprint=false;
   var joy=document.getElementById('joy'), knob=document.getElementById('joyKnob');
   var joyId=null;
-  function joyMove(e){
-    var r=joy.getBoundingClientRect(), cx=r.left+r.width/2, cy=r.top+r.height/2;
-    var dx=e.clientX-cx, dy=e.clientY-cy, len=Math.hypot(dx,dy), max=38;
+  function joySet(dx,dy){
+    var len=Math.hypot(dx,dy), max=42;
     if(len>max){ dx=dx/len*max; dy=dy/len*max; }
     knob.style.transform='translate('+dx+'px,'+dy+'px)';
-    joyVec.x=dx/max; joyVec.y=-dy/max; // joyVec.y>0 — вперёд
-    touchSprint = len > max*0.8;      // толкнуть джойстик до края — бег
+    joyVec.x=dx/max; joyVec.y=-dy/max; // вперёд/назад/влево/вправо
+    touchSprint = len > max*0.8;
   }
-  joy.addEventListener('pointerdown',function(e){ joyId=e.pointerId; joy.setPointerCapture(e.pointerId); joyMove(e); e.preventDefault(); });
-  joy.addEventListener('pointermove',function(e){ if(e.pointerId===joyId) joyMove(e); });
-  function joyEnd(e){ if(e.pointerId===joyId){ joyId=null; joyVec.x=joyVec.y=0; touchSprint=false; knob.style.transform=''; } }
-  joy.addEventListener('pointerup',joyEnd); joy.addEventListener('pointercancel',joyEnd);
+  function joyFromTouch(t){
+    var r=joy.getBoundingClientRect(), cx=r.left+r.width/2, cy=r.top+r.height/2;
+    joySet(t.clientX-cx, t.clientY-cy);
+  }
+  function findTouch(list,id){
+    for(var i=0;i<list.length;i++) if(list[i].identifier===id) return list[i];
+    return null;
+  }
+  joy.addEventListener('touchstart',function(e){
+    e.preventDefault();
+    var t=e.changedTouches[0]; joyId=t.identifier; joyFromTouch(t);
+  },{passive:false});
+  joy.addEventListener('touchmove',function(e){
+    e.preventDefault();
+    var t=findTouch(e.touches,joyId); if(t) joyFromTouch(t);
+  },{passive:false});
+  function joyEnd(e){
+    if(findTouch(e.changedTouches,joyId)){
+      joyId=null; joyVec.x=joyVec.y=0; touchSprint=false; knob.style.transform='';
+    }
+  }
+  joy.addEventListener('touchend',joyEnd); joy.addEventListener('touchcancel',joyEnd);
+  // мышь (для ПК / тестирования в браузере)
+  var joyMouse=false;
+  joy.addEventListener('mousedown',function(e){ joyMouse=true; joyFromTouch(e); e.preventDefault(); });
+  window.addEventListener('mousemove',function(e){ if(joyMouse) joyFromTouch(e); });
+  window.addEventListener('mouseup',function(){ if(joyMouse){ joyMouse=false; joyVec.x=joyVec.y=0; touchSprint=false; knob.style.transform=''; } });
+
   var jumpBtn=document.getElementById('jumpBtn');
-  jumpBtn.addEventListener('pointerdown',function(e){ jumpHeld=true; e.preventDefault(); });
+  jumpBtn.addEventListener('touchstart',function(e){ jumpHeld=true; e.preventDefault(); },{passive:false});
+  ['touchend','touchcancel'].forEach(function(t){ jumpBtn.addEventListener(t,function(e){ e.preventDefault(); jumpHeld=false; },{passive:false}); });
+  jumpBtn.addEventListener('pointerdown',function(e){ if(!IS_TOUCH){ jumpHeld=true; e.preventDefault(); } });
   ['pointerup','pointercancel','pointerleave'].forEach(function(t){
-    jumpBtn.addEventListener(t,function(){ jumpHeld=false; });
+    jumpBtn.addEventListener(t,function(){ if(!IS_TOUCH) jumpHeld=false; });
   });
   var fireBtn=document.getElementById('fireBtn');
-  fireBtn.addEventListener('pointerdown',function(e){ fireHeld=true; e.preventDefault(); });
+  fireBtn.addEventListener('touchstart',function(e){ fireHeld=true; e.preventDefault(); },{passive:false});
+  ['touchend','touchcancel'].forEach(function(t){ fireBtn.addEventListener(t,function(e){ e.preventDefault(); fireHeld=false; },{passive:false}); });
+  fireBtn.addEventListener('pointerdown',function(e){ if(!IS_TOUCH){ fireHeld=true; e.preventDefault(); } });
   ['pointerup','pointercancel','pointerleave'].forEach(function(t){
-    fireBtn.addEventListener(t,function(){ fireHeld=false; });
+    fireBtn.addEventListener(t,function(){ if(!IS_TOUCH) fireHeld=false; });
   });
   document.getElementById('menuBtn').addEventListener('click',function(e){ e.stopPropagation(); toggleMenu(); });
 
@@ -680,6 +708,7 @@
   }
 
   canvas.addEventListener('mousedown',function(e){
+    if(IS_TOUCH) return;
     if(e.button!==0) return;
     if(menuEl && menuEl.classList.contains('show')) return;
     mouseDown=true; lastMX=e.clientX; lastMY=e.clientY;
@@ -691,6 +720,7 @@
   });
   window.addEventListener('mouseup',function(){ mouseDown=false; });
   window.addEventListener('mousemove',function(e){
+    if(IS_TOUCH) return;
     var dx = e.movementX;
     var dy = e.movementY;
     if(document.pointerLockElement===canvas || document.pointerLockElement===document.body){
@@ -718,27 +748,32 @@
   });
   // клик по документу тоже включает мягкий захват
   document.addEventListener('click',function(e){
+    if(IS_TOUCH) return;
     if(e.target.closest && e.target.closest('#joy,#jumpBtn,#fireBtn,#menuBtn,#menu')) return;
     if(menuEl && menuEl.classList.contains('show')) return;
     softLock=true; document.body.classList.add('locked'); canvas.style.cursor='none';
     requestLock();
   });
 
-  // Тач: ведём пальцем по экрану (для телефонов)
-  var touchLookId=null, tlx=0, tly=0;
-  canvas.addEventListener('pointerdown',function(e){
-    if(e.pointerType!=='touch') return;
-    if(touchLookId!==null) return;
-    touchLookId=e.pointerId; tlx=e.clientX; tly=e.clientY;
-    canvas.setPointerCapture(e.pointerId);
-  });
-  canvas.addEventListener('pointermove',function(e){
-    if(e.pointerId!==touchLookId) return;
-    applyLook((e.clientX-tlx)*1.5, (e.clientY-tly)*1.5);
-    tlx=e.clientX; tly=e.clientY;
-  });
-  function endTouch(e){ if(e.pointerId===touchLookId) touchLookId=null; }
-  canvas.addEventListener('pointerup',endTouch); canvas.addEventListener('pointercancel',endTouch);
+  // Тач: поворот камеры пальцем по свободной части экрана
+  var lookTouchId=null, tlx=0, tly=0;
+  canvas.addEventListener('touchstart',function(e){
+    e.preventDefault();
+    if(lookTouchId!==null) return;
+    var t=e.changedTouches[0];
+    lookTouchId=t.identifier; tlx=t.clientX; tly=t.clientY;
+  },{passive:false});
+  canvas.addEventListener('touchmove',function(e){
+    e.preventDefault();
+    var t=findTouch(e.touches,lookTouchId);
+    if(!t) return;
+    applyLook((t.clientX-tlx)*2.0, (t.clientY-tly)*2.0);
+    tlx=t.clientX; tly=t.clientY;
+  },{passive:false});
+  function endLook(e){
+    if(findTouch(e.changedTouches,lookTouchId)) lookTouchId=null;
+  }
+  canvas.addEventListener('touchend',endLook); canvas.addEventListener('touchcancel',endLook);
 
   canvas.addEventListener('wheel',function(e){ e.preventDefault();
     dist=Math.max(3.2,Math.min(18, dist + e.deltaY*0.01)); },{passive:false});
