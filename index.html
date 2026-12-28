@@ -119,9 +119,12 @@
   var zCanvas=document.createElement('canvas'), zCtx=zCanvas.getContext('2d');
   var zImg=null, zBuf=null, RW=0, RH=0, ZF=1;
   function resize(){
-    DPR=Math.min(window.devicePixelRatio||1,2); W=window.innerWidth; H=window.innerHeight;
+    var touchDev = ('ontouchstart' in window) || (navigator.maxTouchPoints||0)>0;
+    DPR = touchDev ? 1 : Math.min(window.devicePixelRatio||1,2);
+    W=window.innerWidth; H=window.innerHeight;
     canvas.width=W*DPR; canvas.height=H*DPR; canvas.style.width=W+'px'; canvas.style.height=H+'px';
-    RW=Math.max(320,Math.min(720,Math.round(W*0.5)));
+    RW = touchDev ? Math.max(200,Math.min(420,Math.round(W*0.35)))
+                  : Math.max(320,Math.min(720,Math.round(W*0.5)));
     RH=Math.max(180,Math.round(RW*H/W));
     zCanvas.width=RW; zCanvas.height=RH;
     zImg=zCtx.createImageData(RW,RH);
@@ -1275,9 +1278,9 @@
     if(customGround){
       for(var ci=0;ci<customGround.length;ci++) ground.push(customGround[ci]);
     } else {
-      for(var gx=-MAP_SIZE;gx<MAP_SIZE;gx+=4){
-        for(var gz=-MAP_SIZE;gz<MAP_SIZE;gz+=4){
-          groundTile(ground, gx+2, gz+2, 4, 4, ((gx+gz)%8===0)?GROUND_COLOR:GROUND_ALT);
+      for(var gx=-MAP_SIZE;gx<MAP_SIZE;gx+=8){
+        for(var gz=-MAP_SIZE;gz<MAP_SIZE;gz+=8){
+          groundTile(ground, gx+4, gz+4, 8, 8, ((gx+gz)%16===0)?GROUND_COLOR:GROUND_ALT);
         }
       }
       // старая сетка на зелёном полу
