@@ -1270,40 +1270,8 @@
     B( 0.18,2.58+bob,0.40, 0.18,0.12,0.06, '#55616b');
   }
 
-  function buildScene(t){
-    var ground=[];
-    var objects=[];
-    var avatar=[];
-    // Земля — плоские плитки (только верхняя грань), без боковых стенок
-    if(customGround){
-      for(var ci=0;ci<customGround.length;ci++) ground.push(customGround[ci]);
-    } else {
-      for(var gx=-MAP_SIZE;gx<MAP_SIZE;gx+=8){
-        for(var gz=-MAP_SIZE;gz<MAP_SIZE;gz+=8){
-          groundTile(ground, gx+4, gz+4, 8, 8, ((gx+gz)%16===0)?GROUND_COLOR:GROUND_ALT);
-        }
-      }
-      // старая сетка на зелёном полу
-      if(GROUND_COLOR === '#4e825f'){
-        for(var gi=-MAP_SIZE;gi<=MAP_SIZE;gi+=4){
-          groundTile(ground, gi, 0, 0.06, MAP_SIZE*2, '#2d5a3a', 0.02);
-          groundTile(ground, 0, gi, MAP_SIZE*2, 0.06, '#2d5a3a', 0.02);
-        }
-      }
-    }
-    PLATFORMS.forEach(function(p){
-      if(p.ground) return;
-      // Дробим крупные блоки на плитки <=8 для корректной сортировки глубины
-      var nx=Math.max(1,Math.ceil(p.sx/8)), nz=Math.max(1,Math.ceil(p.sz/8));
-      var tw=p.sx/nx, td=p.sz/nz;
-      for(var ix=0;ix<nx;ix++){
-        for(var iz=0;iz<nz;iz++){
-          var tx=p.cx-p.sx/2+tw*(ix+0.5);
-          var tz=p.cz-p.sz/2+td*(iz+0.5);
-          box(objects, tx,(p.top+p.bottom)/2,tz, tw,p.top-p.bottom,td, p.c);
-        }
-      }
-    });
+  var staticCache=null, staticKey='';
+  function appendDynamic(objects, avatar, t){
     // Манекены
     for(var mi=0;mi<mannequins.length;mi++){
       var m=mannequins[mi];
@@ -1415,6 +1383,53 @@
       if(viewMode !== 'first') { addAvatar(avatar, player, '#2a6fdc'); addWeaponThird(avatar); }
       else { addWeaponFirst(avatar); }
     }
+  }
+
+  var staticCache=null, staticKey='';
+  function buildScene(t){
+    var key = MAP_SIZE+'|'+PLATFORMS.length+'|'+GROUND_COLOR+'|'+(customGround?customGround.length:0);
+    if(staticCache && staticKey===key){
+      // статику (пол + стены) не пересоздаём каждый кадр — убираем лаги/GC
+      var ground=staticCache.ground, objects=staticCache.objects.slice(), avatar=[];
+      appendDynamic(objects, avatar, t);
+      return {ground:ground, objects:objects, avatar:avatar};
+    }
+    var ground=[];
+    var objects=[];
+    var avatar=[];
+    // Земля — плоские плитки (только верхняя грань), без боковых стенок
+    if(customGround){
+      for(var ci=0;ci<customGround.length;ci++) ground.push(customGround[ci]);
+    } else {
+      for(var gx=-MAP_SIZE;gx<MAP_SIZE;gx+=8){
+        for(var gz=-MAP_SIZE;gz<MAP_SIZE;gz+=8){
+          groundTile(ground, gx+4, gz+4, 8, 8, ((gx+gz)%16===0)?GROUND_COLOR:GROUND_ALT);
+        }
+      }
+      // старая сетка на зелёном полу
+      if(GROUND_COLOR === '#4e825f'){
+        for(var gi=-MAP_SIZE;gi<=MAP_SIZE;gi+=4){
+          groundTile(ground, gi, 0, 0.06, MAP_SIZE*2, '#2d5a3a', 0.02);
+          groundTile(ground, 0, gi, MAP_SIZE*2, 0.06, '#2d5a3a', 0.02);
+        }
+      }
+    }
+    PLATFORMS.forEach(function(p){
+      if(p.ground) return;
+      // Дробим крупные блоки на плитки <=8 для корректной сортировки глубины
+      var nx=Math.max(1,Math.ceil(p.sx/8)), nz=Math.max(1,Math.ceil(p.sz/8));
+      var tw=p.sx/nx, td=p.sz/nz;
+      for(var ix=0;ix<nx;ix++){
+        for(var iz=0;iz<nz;iz++){
+          var tx=p.cx-p.sx/2+tw*(ix+0.5);
+          var tz=p.cz-p.sz/2+td*(iz+0.5);
+          box(objects, tx,(p.top+p.bottom)/2,tz, tw,p.top-p.bottom,td, p.c);
+        }
+      }
+    });
+    staticCache={ground:ground, objects:objects.slice(0, objects.length)};
+    appendDynamic(objects, avatar, t);
+    staticKey=key;
     return {ground:ground, objects:objects, avatar:avatar};
   }
 
@@ -1445,24 +1460,29 @@
     var maxY=Math.min(RH-1,Math.ceil(Math.max(a.y,b.y,c.y)));
     if(minX>maxX || minY>maxY) return;
     var data=zImg.data, cr=col[0], cg=col[1], cb=col[2];
+    var px0=minX+0.5, py0=minY+0.5;
+    var w0=((b.x-px0)*(c.y-py0)-(c.x-px0)*(b.y-py0))*ia;
+    var w1=((c.x-px0)*(a.y-py0)-(a.x-px0)*(c.y-py0))*ia;
+    var dw0x=(b.y-c.y)*ia, dw0y=(c.x-b.x)*ia;
+    var dw1x=(c.y-a.y)*ia, dw1y=(a.x-c.x)*ia;
+    var dw2x=-(dw0x+dw1x), dw2y=-(dw0y+dw1y);
+    var invZ=w0*a.inv+w1*b.inv+(1-w0-w1)*c.inv;
+    var diZx=dw0x*a.inv+dw1x*b.inv+dw2x*c.inv;
+    var diZy=dw0y*a.inv+dw1y*b.inv+dw2y*c.inv;
     for(var y=minY;y<=maxY;y++){
-      var py=y+0.5, row=y*RW;
+      var row=y*RW, cw0=w0, cw1=w1, ciz=invZ;
       for(var x=minX;x<=maxX;x++){
-        var px=x+0.5;
-        var w0=((b.x-px)*(c.y-py)-(c.x-px)*(b.y-py))*ia;
-        if(w0<0) continue;
-        var w1=((c.x-px)*(a.y-py)-(a.x-px)*(c.y-py))*ia;
-        if(w1<0) continue;
-        var w2=1-w0-w1;
-        if(w2<0) continue;
-        var invZ=w0*a.inv+w1*b.inv+w2*c.inv;
-        var idx=row+x;
-        if(invZ>zBuf[idx]){
-          zBuf[idx]=invZ;
-          var p=idx*4;
-          data[p]=cr; data[p+1]=cg; data[p+2]=cb; data[p+3]=255;
+        if(cw0>=0 && cw1>=0 && cw0+cw1<=1){
+          var idx=row+x;
+          if(ciz>zBuf[idx]){
+            zBuf[idx]=ciz;
+            var p=idx*4;
+            data[p]=cr; data[p+1]=cg; data[p+2]=cb; data[p+3]=255;
+          }
         }
+        cw0+=dw0x; cw1+=dw1x; ciz+=diZx;
       }
+      w0+=dw0y; w1+=dw1y; invZ+=diZy;
     }
   }
   function zFace(face){
