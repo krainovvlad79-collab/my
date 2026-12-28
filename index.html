@@ -121,7 +121,7 @@
   function resize(){
     DPR=Math.min(window.devicePixelRatio||1,2); W=window.innerWidth; H=window.innerHeight;
     canvas.width=W*DPR; canvas.height=H*DPR; canvas.style.width=W+'px'; canvas.style.height=H+'px';
-    RW=Math.max(320,Math.min(900,Math.round(W*0.6)));
+    RW=Math.max(320,Math.min(720,Math.round(W*0.5)));
     RH=Math.max(180,Math.round(RW*H/W));
     zCanvas.width=RW; zCanvas.height=RH;
     zImg=zCtx.createImageData(RW,RH);
@@ -428,6 +428,11 @@
           if(old){
             p._x=old._x; p._y=old._y; p._z=old._z;
             p._face=old._face; p._idle=old._idle; p._phase=old._phase;
+            if(Math.hypot(p.x-old._tx, p.z-old._tz)>6){
+              // респавн/телепорт — не тащим через всю карту
+              p._x=p.x; p._y=p.y; p._z=p.z;
+              p._vx=p._vy=p._vz=0;
+            }
             var dt=(now-(old._recvAt||now))/1000;
             if(dt>0.4){ p._vx=p._vy=p._vz=0; }
             else {
@@ -490,6 +495,8 @@
   }
   window.addEventListener('beforeunload', sendLeave);
   window.addEventListener('pagehide', sendLeave);
+  setInterval(function(){ netPost(); }, 40);   // 25 раз/сек
+  setInterval(function(){ netPoll(); }, 70);  // ~14 раз/сек
   netJoin();
 
   // --- Управление: клавиатура (любая раскладка) ---
@@ -1452,10 +1459,7 @@
   function draw(now){
     var dt=Math.min(0.033,(now-lastT)/1000||0.016); lastT=now; DT=dt;
     update(dt);
-    if(net.id){
-      if(now-net.lastSend>40){ net.lastSend=now; netPost(); }
-      if(now-net.lastPoll>70){ net.lastPoll=now; netPoll(); }
-    }
+    // сеть работает по таймеру, независимо от FPS рендера
     ctx.setTransform(DPR,0,0,DPR,0,0);
     setupCam();
 
